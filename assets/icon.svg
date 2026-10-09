@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f3a8a"/>
+      <stop offset="1" stop-color="#0b1530"/>
+    </linearGradient>
+    <pattern id="grass" width="64" height="512" patternUnits="userSpaceOnUse">
+      <rect width="32" height="512" fill="#000" opacity="0.06"/>
+    </pattern>
+  </defs>
+  <!-- Full-bleed background: safe for maskable crops (content stays in the central 80%). -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#grass)"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="8"/>
+  <!-- Italic "M" with the logo's hard blue shadow. -->
+  <g font-family="'Nunito Variable', 'Nunito', sans-serif" font-weight="900" font-style="italic" font-size="300" text-anchor="middle">
+    <text x="236" y="342" fill="#1f5bff">M</text>
+    <text x="230" y="330" fill="#c6ff3d">M</text>
+  </g>
+  <!-- Football tucked into the corner of the M. -->
+  <g transform="translate(352 352)">
+    <circle r="62" fill="#ffffff" stroke="#0b1530" stroke-width="9"/>
+    <path d="M0-24 23-7 14 20H-14L-23-7z" fill="#0b1530"/>
+    <path d="M0-24V-58M23-7 55-18M14 20 34 50M-14 20-34 50M-23-7-55-18" stroke="#0b1530" stroke-width="7"/>
+  </g>
+</svg>
