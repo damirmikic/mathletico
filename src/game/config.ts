@@ -31,6 +31,34 @@ export const DEFAULT_CONFIG = {
     win: 1000,
     draw: 300,
   },
+  rewards: {
+    /** Coins for playing a match, by result. */
+    win: 50,
+    draw: 20,
+    loss: 10,
+    goal: 10,
+    star: 15,
+    save: 5,
+    /** Every 5 correct answers in a row. */
+    streak5: 10,
+    /** A coin on the pitch, collected by a correct pass to that player. */
+    pitchCoin: 5,
+    pitchCoinChance: 0.3,
+    /** Result coins are multiplied by level. */
+    medium: 1.25,
+    hard: 1.5,
+    /** League points per result. */
+    leagueWin: 3,
+    leagueDraw: 1,
+    daily: 25,
+    /** Extra daily coins per consecutive day, up to `dailyMaxStreak` days. */
+    dailyStep: 5,
+    dailyMaxStreak: 7,
+  },
+  power: {
+    /** Seconds added by the "extra time" power-up. */
+    extraTime: 8,
+  },
   motion: {
     /** Ball speed for passes and shots, and how fast players run to new positions (m/s). */
     passSpeed: 24,

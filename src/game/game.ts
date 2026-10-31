@@ -6,10 +6,11 @@ import { CONFIG } from './config'
 import { Effects } from './fx'
 import { generateProblem, timeLimit, type Level, type Problem, type Tier } from './math'
 import { KITS, matchKits, squadNumbers, type Kit, type KitId } from './kits'
-import { Ball, Footballer, Lane, Marker, NameTag } from './players'
+import { Ball, Coin, Footballer, Lane, Marker, NameTag, OffsideLine } from './players'
 import { Pitch } from './pitch'
 import { coachAnswer, createCoach, shiftBonus, type Coach } from './coach'
-import { advance, answer, createMatch, finish, goalAgainst, goalFor, isFullTime, recordMistake, save, tickReal, type MatchState } from './rules'
+import { advance, answer, createMatch, finish, goalAgainst, goalFor, isFullTime, offside, pickCoins, recordMistake, save, tickReal, type MatchState } from './rules'
+import { BALLS, type BallId } from './shop'
 import { FIELD_PLAYERS, PITCH, planAttack, restartPoint, type AttackPlan, type PassOption, type ShotOption, type Vec2 } from './tactics'
 import { tuning } from './tuning'
 export type Mode = 'attract' | 'playing' | 'paused' | 'ended'
@@ -17,8 +18,9 @@ export type Stage = 'intro' | 'choose' | 'problem' | 'action' | 'over'
 export type Hint = 'choose' | 'solve' | 'defend'
 export type ActionKind = 'pass' | 'shot' | 'defense'
 export type Context = { kind: 'pass'; option: PassOption } | { kind: 'shot'; shot: ShotOption } | { kind: 'defense'; tier: Tier }
-export type Choice = { kind: 'pass'; index: number; pass: PassOption } | { kind: 'shot'; shot: ShotOption }
-export type Banner = 'kickoff' | 'goal' | 'conceded' | 'save' | 'saved' | 'miss' | 'intercept' | 'counter' | 'fulltime' | 'theirKickoff'
+/** `coin`: a coin waits over the receiver. Offside is not shown here; the player reads the line on the pitch. */
+export type Choice = { kind: 'pass'; index: number; pass: PassOption; coin: boolean } | { kind: 'shot'; shot: ShotOption }
+export type Banner = 'kickoff' | 'goal' | 'conceded' | 'save' | 'saved' | 'miss' | 'intercept' | 'counter' | 'fulltime' | 'theirKickoff' | 'offside'
 export type GameHooks = {
   /** A new attack is ready: show the action cards. */
   choose(choices: Choice[]): void
@@ -35,10 +37,14 @@ export type GameHooks = {
   tutorialDone(): void
   /** The coach moved difficulty up (+1) or down (-1). */
   coach(change: 1 | -1, shift: number): void
+  /** Coins picked up on the pitch, at a screen position. */
+  coins(amount: number, at: { x: number; y: number }): void
+  /** Whether the offside line is on screen while the player chooses. */
+  offsideLine(on: boolean): void
   end(match: MatchState): void
 }
 type Step = { dur: number; start?(): void; update?(k: number): void; end?(): void }
-type Command = { type: 'pass'; index: number } | { type: 'shot' } | { type: 'answer'; value: number }
+type Command = { type: 'pass'; index: number } | { type: 'shot' } | { type: 'answer'; value: number } | { type: 'time'; seconds: number }
 const v3 = (p: Vec2, y = 0) => new THREE.Vector3(p.x, y, p.z)
 /**
  * One match: owns the stadium, both teams, the ball, the broadcast camera and the match rules.
@@ -74,6 +80,10 @@ export class Game {
   private readonly holderMarker = new Marker('', '#ffffff', false)
   private readonly lanes: Lane[] = [new Lane('#4ade80'), new Lane('#ffd166'), new Lane('#ff6b6b')]
   private readonly fx = new Effects()
+  private readonly offsideLine = new OffsideLine(PITCH.halfWidth * 2)
+  private readonly coin = new Coin()
+  /** Index of the pass with a coin over its receiver, or -1. */
+  private coinPass = -1
   private timeline: Step[] = []
   private stepT = 0
   private stepStarted = false
@@ -107,7 +117,7 @@ export class Game {
       p.lookAt = this.ball.pos
     }
     this.star = this.us[0]
-    scene.add(this.ball.mesh, this.ball.shadow, this.fx.mesh, this.holderMarker.group, this.nameTag.sprite)
+    scene.add(this.ball.mesh, this.ball.shadow, this.fx.mesh, this.holderMarker.group, this.nameTag.sprite, this.offsideLine.mesh, this.coin.mesh)
     for (const m of this.markers) scene.add(m.group)
     for (const l of this.lanes) scene.add(l.mesh)
     this.lineUp()
@@ -168,6 +178,9 @@ export class Game {
     this.starName = name
     this.nameTag.set(name, us, number)
   }
+  setBall(id: BallId): void {
+    this.ball.paint(BALLS[id].base, BALLS[id].spots)
+  }
   // ─── commands from the UI ─────────────────────────────────────────────
   choosePass(index: number): void {
     this.commands.push({ type: 'pass', index })
@@ -177,6 +190,10 @@ export class Game {
   }
   submit(value: number): void {
     this.commands.push({ type: 'answer', value })
+  }
+  /** Extra-time power-up for the current problem. */
+  addTime(seconds: number): void {
+    this.commands.push({ type: 'time', seconds })
   }
   /** Screen-space pass targets so clicks on players in the scene can pick a pass. */
   optionAtScreen(x: number, y: number): number {
@@ -218,10 +235,18 @@ export class Game {
       if (this.stage === 'problem' && this.problem) this.resolve(c.value)
       return
     }
+    if (c.type === 'time') {
+      if (this.stage === 'problem' && this.problem) {
+        this.timeLeft += c.seconds
+        this.limit += c.seconds
+      }
+      return
+    }
     if (this.stage !== 'choose' || !this.plan) return
     if (c.type === 'pass') {
       const option = this.plan.passes[c.index]
-      if (option) this.ask({ kind: 'pass', option }, option.tier)
+      if (option?.offside) this.playOffside(option)
+      else if (option) this.ask({ kind: 'pass', option }, option.tier)
     } else if (this.plan.shot) {
       this.ask({ kind: 'shot', shot: this.plan.shot }, this.plan.shot.tier)
     }
@@ -277,6 +302,7 @@ export class Game {
     const lofted = option.kind !== 'short'
     if (correct) {
       receiver.target.copy(v3(option.target))
+      const coin = this.plan?.passes[this.coinPass] === option
       this.queue(
         { dur: 0.22, start: () => passer.kick() },
         {
@@ -287,7 +313,13 @@ export class Game {
             this.timeline[0].dur = dur
           },
         },
-        { dur: 0.15, start: () => { this.owner = receiver; this.audio.play('trap') } },
+        {
+          dur: 0.15, start: () => {
+            this.owner = receiver
+            this.audio.play('trap')
+            if (coin) this.collectCoin(receiver)
+          },
+        },
         { dur: 0, start: () => this.attack(receiver.pos.clone(), receiver) },
       )
     } else {
@@ -317,6 +349,55 @@ export class Game {
         { dur: 0, start: () => this.counter(interceptor, option.tier) },
       )
     }
+  }
+  /** A pass to a player beyond the line: the flag goes up and they restart with a free kick. */
+  private playOffside(option: PassOption): void {
+    this.match = advance(this.match, CONFIG.match.passMinutes)
+    this.stage = 'action'
+    this.clearOptions()
+    this.hooks.busy()
+    this.hooks.hint(null)
+    const passer = this.owner!
+    const receiver = this.slots[option.receiver]
+    this.queue(
+      { dur: 0.22, start: () => passer.kick() },
+      {
+        dur: 0.1, start: () => {
+          this.owner = null
+          this.audio.play('kick')
+          this.timeline[0].dur = this.ball.launch(receiver.feet().setY(0.3), CONFIG.motion.passSpeed, option.kind === 'short' ? 0.15 : 1.2 + option.tier)
+        },
+      },
+      {
+        dur: 1.6, start: () => {
+          this.owner = receiver
+          this.match = offside(this.match)
+          this.offsideLine.show(this.plan?.offsideLine ?? option.target.z)
+          this.hooks.banner('offside')
+          this.audio.play('whistle')
+          this.pitch.cheer(0.3)
+        },
+      },
+      {
+        dur: 0, start: () => {
+          this.offsideLine.mesh.visible = false
+          const taker = this.nearest(this.them, receiver.pos)
+          taker.place(receiver.pos.x, receiver.pos.z + 1)
+          this.ball.pos.copy(taker.feet())
+          // A set free kick against a retreating defence: an easy defence problem.
+          this.counter(taker, 1)
+        },
+      },
+    )
+  }
+  private collectCoin(receiver: Footballer): void {
+    const amount = CONFIG.rewards.pitchCoin
+    this.match = pickCoins(this.match, amount)
+    this.coin.mesh.visible = false
+    this.coinPass = -1
+    this.audio.play('correct')
+    this.fx.burst(receiver.chest(), '#ffd23f', 24, 5)
+    this.hooks.coins(amount, this.project(receiver.chest().setY(3.5)))
   }
   private playShot(correct: boolean): void {
     this.match = advance(this.match, CONFIG.match.shotMinutes)
@@ -487,6 +568,7 @@ export class Game {
     if (this.fullTime()) return
     const plan = planAttack({ x: at.x, z: at.z }, this.random)
     this.plan = plan
+    this.coinPass = plan.passes.length && this.random() < CONFIG.rewards.pitchCoinChance ? Math.floor(this.random() * plan.passes.length) : -1
     // The star runs onto the most forward pass, so he gets the scoring chances.
     const lead = plan.passes.length ? plan.passes.reduce((a, b) => (b.target.z > a.target.z ? b : a)).receiver : -1
     this.slots = this.assign(this.us, plan.mates, holder, holder !== this.star && lead > 0 ? { slot: lead, player: this.star } : undefined)
@@ -515,7 +597,7 @@ export class Game {
       dur: 0, start: () => {
         this.stage = 'choose'
         this.showOptions()
-        const choices: Choice[] = plan.passes.map((pass, index) => ({ kind: 'pass', index, pass }))
+        const choices: Choice[] = plan.passes.map((pass, index) => ({ kind: 'pass', index, pass, coin: index === this.coinPass }))
         if (plan.shot) choices.push({ kind: 'shot', shot: plan.shot })
         this.hooks.choose(choices)
         if (this.tutorial) this.hooks.hint('choose')
@@ -648,6 +730,11 @@ export class Game {
       lane.set(holder.pos, v3(p.target))
     })
     this.pitch.showShotTarget(!!this.plan.shot)
+    // Offside only exists in the opponent half.
+    const line = this.plan.offsideLine > 0
+    if (line) this.offsideLine.show(this.plan.offsideLine)
+    this.hooks.offsideLine(line)
+    this.coin.mesh.visible = this.coinPass >= 0
   }
   /** Hide pass markers, keeping the chosen one (if any) visible during the problem. */
   private clearOptions(keep: PassOption | null = null): void {
@@ -658,6 +745,9 @@ export class Game {
     })
     this.holderMarker.group.visible = !!keep
     if (!keep) this.pitch.showShotTarget(false)
+    this.offsideLine.mesh.visible = false
+    this.hooks.offsideLine(false)
+    this.coin.mesh.visible = !!keep && this.plan?.passes[this.coinPass] === keep
   }
   // ─── rendering ───────────────────────────────────────────────────────
   render(_alpha: number, frameSeconds: number): void {
@@ -667,6 +757,8 @@ export class Game {
     if (this.plan) {
       this.plan.passes.forEach((p, i) => this.markers[i].update(frameSeconds, this.slots[p.receiver].pos))
       this.holderMarker.update(frameSeconds, this.slots[0].pos)
+      const coinAt = this.plan.passes[this.coinPass]
+      if (coinAt) this.coin.update(frameSeconds, this.slots[coinAt.receiver].pos)
     }
     for (const l of this.lanes) l.update(frameSeconds)
     this.nameTag.update(this.star.root.position)

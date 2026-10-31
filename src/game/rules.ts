@@ -22,6 +22,10 @@ export type MatchState = {
   answered: number
   correct: number
   saves: number
+  /** Passes flagged offside. */
+  offsides: number
+  /** Coins picked up on the pitch during the match (paid out at full time). */
+  coins: number
   /** Real seconds spent playing (for the results screen). */
   elapsed: number
   /** Result bonus (already included in `points`), kept separate for the results screen. */
@@ -31,7 +35,7 @@ export type MatchState = {
 export function createMatch(level: Level): MatchState {
   return {
     unranked: false, phase: 'playing', level, minute: 0, us: 0, them: 0, points: 0, streak: 0, bestStreak: 0,
-    answered: 0, correct: 0, saves: 0, elapsed: 0, resultBonus: 0, mistakes: [],
+    answered: 0, correct: 0, saves: 0, offsides: 0, coins: 0, elapsed: 0, resultBonus: 0, mistakes: [],
   }
 }
 export function streakMultiplier(streak: number, rules = CONFIG): number {
@@ -66,6 +70,13 @@ export function goalAgainst(s: MatchState): MatchState {
 }
 export function save(s: MatchState, rules = CONFIG): MatchState {
   return s.phase === 'playing' ? { ...s, saves: s.saves + 1, points: s.points + rules.score.save } : s
+}
+/** The flag goes up: no points, and the streak survives (it was a decision, not a wrong answer). */
+export function offside(s: MatchState): MatchState {
+  return s.phase === 'playing' ? { ...s, offsides: s.offsides + 1 } : s
+}
+export function pickCoins(s: MatchState, coins: number): MatchState {
+  return s.phase === 'playing' ? { ...s, coins: s.coins + coins } : s
 }
 export function advance(s: MatchState, minutes: number): MatchState {
   return s.phase === 'playing' ? { ...s, minute: s.minute + minutes } : s

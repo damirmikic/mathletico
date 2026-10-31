@@ -49,12 +49,25 @@ await next(page)
 await page.waitForTimeout(300)
 await page.screenshot({ path: `${out}/3-choose.png` })
 let shots = 0
+let flagged = 0
 for (let i = 0; i < 80; i += 1) {
   const s = await next(page)
   if (s === 'over') break
   if (s === 'choose') {
     const hasShot = await page.evaluate(() => !!window.__game.game.plan?.shot)
-    const n = await page.evaluate(() => window.__game.game.plan.passes.length)
+    const passes = await page.evaluate(() => window.__game.game.plan.passes.map(p => p.offside))
+    const off = passes.indexOf(true)
+    if (off >= 0 && flagged++ === 0) {
+      // Play the first offside pass on purpose to capture the line and the flag.
+      await page.screenshot({ path: `${out}/3b-offside-line.png` })
+      await page.keyboard.press(String(off + 1))
+      await page.waitForFunction(() => window.__game.game.match.offsides > 0, null, { timeout: 5000 })
+      await page.waitForTimeout(300)
+      await page.screenshot({ path: `${out}/3c-offside-flag.png` })
+      continue
+    }
+    // Otherwise the most forward pass that is onside.
+    const n = passes.lastIndexOf(false) + 1
     await page.keyboard.press(hasShot ? 's' : String(n))
     await page.waitForFunction(() => window.__game.game.stage === 'problem', null, { timeout: 5000 })
     await page.waitForTimeout(250)
@@ -78,6 +91,22 @@ await page.screenshot({ path: `${out}/9-results.png` })
 await page.click('[data-act="review"]')
 await page.waitForTimeout(200)
 await page.screenshot({ path: `${out}/10-review.png` })
+await page.click('.results [data-act="shop"]')
+await page.waitForTimeout(300)
+await page.screenshot({ path: `${out}/11-shop.png` })
+await page.click('.shop [data-tab="ball"]')
+await page.click('.shop [data-item="1"]')
+await page.waitForTimeout(300)
+await page.screenshot({ path: `${out}/12-shop-balls.png` })
+await page.click('.shop [data-act="back"]')
+await page.click('.results [data-act="menu"]')
+await page.waitForFunction(() => window.__game.ui.screen === 'title')
+await page.waitForTimeout(1000)
+await page.screenshot({ path: `${out}/13-title-wallet.png` })
+await page.click('[data-act="career"]')
+await page.waitForTimeout(1000)
+await page.screenshot({ path: `${out}/14-career.png` })
+console.log('career', JSON.stringify(await page.evaluate(() => { const d = window.__game.save.data; return { coins: d.coins, league: d.league, record: d.record, trophies: d.trophies, balls: d.ownedBalls } })))
 console.log('coach', JSON.stringify(await page.evaluate(() => window.__game.game.coach)))
 console.log(JSON.stringify(await page.evaluate(() => window.__game.game.match)))
 await page.context().close()

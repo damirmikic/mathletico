@@ -238,10 +238,11 @@ export class Ball {
   readonly pos = new THREE.Vector3(0, 0.3, 0)
   private flight: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; height: number } | null = null
   private spin = 0
+  private readonly canvas = ballCanvas()
+  private readonly tex = new THREE.CanvasTexture(this.canvas)
   constructor() {
-    const tex = new THREE.CanvasTexture(ballCanvas())
-    tex.colorSpace = THREE.SRGBColorSpace
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }))
+    this.tex.colorSpace = THREE.SRGBColorSpace
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.45 }))
     this.mesh.castShadow = true
     this.shadow = new THREE.Mesh(geo.shadow, new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.3, depthWrite: false }))
     this.shadow.rotation.x = -Math.PI / 2
@@ -249,6 +250,11 @@ export class Ball {
   }
   get flying(): boolean {
     return this.flight !== null
+  }
+  /** Repaint the panels for a ball design from the shop. */
+  paint(base: string, spots: string): void {
+    ballCanvas(base, spots, this.canvas)
+    this.tex.needsUpdate = true
   }
   /** Launch along an arc; resolves when it lands (driven by fixed steps). */
   launch(to: THREE.Vector3, speed: number, height: number): number {
@@ -283,14 +289,13 @@ export class Ball {
     ;(this.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.08, 0.32 - h * 0.04)
   }
 }
-function ballCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas')
+function ballCanvas(base = '#ffffff', spotColor = '#16161c', c = document.createElement('canvas')): HTMLCanvasElement {
   c.width = 256
   c.height = 128
   const g = c.getContext('2d')!
-  g.fillStyle = '#ffffff'
+  g.fillStyle = base
   g.fillRect(0, 0, 256, 128)
-  g.fillStyle = '#16161c'
+  g.fillStyle = spotColor
   const spots = [[32, 24], [96, 24], [160, 24], [224, 24], [0, 64], [64, 64], [128, 64], [192, 64], [256, 64], [32, 104], [96, 104], [160, 104], [224, 104]]
   for (const [x, y] of spots) {
     g.beginPath()
@@ -383,6 +388,35 @@ export class Lane {
 }
 
 /** Floating name above the star player, drawn in his team's colours. */
+/** The offside line across the pitch, drawn like a TV graphic while the player picks a pass. */
+export class OffsideLine {
+  readonly mesh: THREE.Mesh
+  constructor(width: number) {
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.22), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }))
+    this.mesh.rotation.x = -Math.PI / 2
+    this.mesh.visible = false
+  }
+  show(z: number): void {
+    this.mesh.position.set(0, 0.05, z)
+    this.mesh.visible = true
+  }
+}
+/** A spinning gold coin over a team-mate: a correct pass to him collects it. */
+export class Coin {
+  readonly mesh: THREE.Mesh
+  private time = 0
+  constructor() {
+    this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 28), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#8a5a00', emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.3 }))
+    // Stand the disc on its edge; spinning about world Y then shows both faces.
+    this.mesh.rotation.z = Math.PI / 2
+    this.mesh.visible = false
+  }
+  update(dt: number, at: THREE.Vector3): void {
+    this.time += dt
+    this.mesh.position.set(at.x, 2.25 * PLAYER_SCALE + 2.4 + Math.sin(this.time * 3) * 0.15, at.z)
+    this.mesh.rotation.y = this.time * 3
+  }
+}
 export class NameTag {
   readonly sprite: THREE.Sprite
   private readonly canvas = document.createElement('canvas')

@@ -8,6 +8,9 @@ import { GameLoop } from './engine/loop'
 import { LEGACY_SAVE_KEY, SAVE_KEY, SaveStore, type Level, type SaveData } from './engine/save'
 import type { Game } from './game/game'
 import { matchKits } from './game/kits'
+import { CONFIG } from './game/config'
+import { settleMatch } from './game/rewards'
+import { buy } from './game/shop'
 import { setupPwa } from './engine/pwa'
 import { Ui } from './ui/ui'
 setupPwa()
@@ -74,6 +77,20 @@ async function boot(): Promise<void> {
       if (qualityChanged) game?.setQuality(save.data.quality)
       if (patch.kit !== undefined || patch.shirtNumber !== undefined || patch.playerName !== undefined) applyTeam(save.data)
       if (patch.relaxed !== undefined && game) game.relaxed = save.data.relaxed
+      if (patch.ball !== undefined) game?.setBall(save.data.ball)
+    },
+    buy: item => {
+      const wallet = buy(save.data, item)
+      if (!wallet) return false
+      save.update(wallet)
+      return true
+    },
+    power: id => {
+      const n = save.data.powers[id]
+      if (!game || game.stage !== 'problem' || n <= 0) return false
+      save.update({ powers: { ...save.data.powers, [id]: n - 1 } })
+      if (id === 'time') game.addTime(CONFIG.power.extraTime)
+      return true
     },
     pass: index => game?.choosePass(index),
     shot: () => game?.chooseShot(),
@@ -108,16 +125,22 @@ async function boot(): Promise<void> {
     hint: hint => ui.hint(hint),
     tutorialDone: () => save.update({ tutorialDone: true }),
     coach: change => ui.coach(change),
+    coins: (amount, at) => ui.coins(amount, at),
+    offsideLine: on => ui.offsideLine(on),
     end: match => {
+      // Pay out at the final whistle, so leaving during the replay still keeps the reward.
+      const { career, summary } = settleMatch(save.data, match)
+      save.update(career)
       // Let the final whistle play out, but only if the player is still watching that match.
       window.clearTimeout(resultsTimer)
       resultsTimer = window.setTimeout(() => {
-        if (game?.mode === 'ended' && game.match === match) ui.showResults(match)
+        if (game?.mode === 'ended' && game.match === match) ui.showResults(match, summary)
       }, 2400)
     },
   })
   game.reducedMotion = save.data.reducedMotion
   applyTeam(save.data)
+  game.setBall(save.data.ball)
   const g = game
   const loop = new GameLoop({
     step: dt => g.step(dt),

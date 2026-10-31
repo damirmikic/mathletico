@@ -6,7 +6,8 @@ import type { Rng, Tier } from './math'
  */
 export type Vec2 = { x: number; z: number }
 export type PassKind = 'short' | 'long' | 'through'
-export type PassOption = { kind: PassKind; tier: Tier; receiver: number; target: Vec2; interceptor: number; intercept: Vec2 }
+/** `offside`: the receiver stands beyond the defensive line, so the referee will flag the pass. */
+export type PassOption = { kind: PassKind; tier: Tier; receiver: number; target: Vec2; interceptor: number; intercept: Vec2; offside: boolean }
 export type ShotOption = { tier: Tier; distance: number }
 export type AttackPlan = {
   holder: number
@@ -16,6 +17,8 @@ export type AttackPlan = {
   rivals: Vec2[]
   passes: PassOption[]
   shot: ShotOption | null
+  /** Depth (z) of the second-last defender, counting their goalkeeper: the offside line. */
+  offsideLine: number
 }
 export const PITCH = { halfLength: 50, halfWidth: 32, goalHalfWidth: 3.66, goalHeight: 2.44 }
 export const FIELD_PLAYERS = 6
@@ -23,6 +26,10 @@ export const OUR_GOAL: Vec2 = { x: 0, z: -PITCH.halfLength }
 export const THEIR_GOAL: Vec2 = { x: 0, z: PITCH.halfLength }
 /** Shots are offered within this distance of the opponent goal. */
 export const SHOT_RANGE = 34
+/** Where their goalkeeper stands (always the last defender). */
+export const THEIR_KEEPER_Z = PITCH.halfLength - 1.2
+/** Share of attacks where the defence steps up and leaves the most forward runner offside. */
+export const OFFSIDE_CHANCE = 0.3
 const MAX_Z = 41
 const MIN_Z = -44
 const MAX_X = 27
@@ -36,6 +43,18 @@ export function shotTier(distance: number): Tier {
 export function shotFrom(holder: Vec2): ShotOption | null {
   const distance = dist(holder, THEIR_GOAL)
   return distance <= SHOT_RANGE ? { tier: shotTier(distance), distance } : null
+}
+/** The offside line: the second-last opponent from their goal line (the keeper is usually the last). */
+export function offsideLine(defenders: number[]): number {
+  const sorted = [...defenders].sort((a, b) => b - a)
+  return sorted[1] ?? sorted[0] ?? PITCH.halfLength
+}
+/**
+ * Law 11: a player is offside when, at the moment of the pass, he is in the opponent half, ahead of
+ * the ball and ahead of the second-last defender. Level with the line is onside.
+ */
+export function isOffside(receiver: Vec2, ball: Vec2, defenders: number[]): boolean {
+  return receiver.z > 0 && receiver.z > ball.z && receiver.z > offsideLine(defenders)
 }
 /** Plan the attack for a ball holder at `at`. */
 export function planAttack(at: Vec2, r: Rng): AttackPlan {
@@ -68,7 +87,7 @@ export function planAttack(at: Vec2, r: Rng): AttackPlan {
     const nz = (w.target.x - holderPos.x) / len
     const off = (r() < 0.5 ? -1 : 1) * range(r, 2.2, 3.4)
     rivals.push(inside({ x: lane.x + nx * off, z: lane.z + nz * off }))
-    passes.push({ kind: w.kind, tier: w.tier, receiver: mates.length - 1, target: w.target, interceptor: rivals.length - 1, intercept: lane })
+    passes.push({ kind: w.kind, tier: w.tier, receiver: mates.length - 1, target: w.target, interceptor: rivals.length - 1, intercept: lane, offside: false })
   }
   // Support players behind the ball and a deeper defender.
   while (mates.length < FIELD_PLAYERS) {
@@ -84,7 +103,21 @@ export function planAttack(at: Vec2, r: Rng): AttackPlan {
     const k = rivals.length
     rivals.push(inside({ x: ((k % 3) - 1) * range(r, 9, 14) + holderPos.x * 0.3, z: Math.min(44, holderPos.z + range(r, 10, 18)) }))
   }
-  return { holder: 0, mates, rivals, passes, shot: shotFrom(holderPos) }
+  // The back line: usually behind every runner, but sometimes it steps up past the most forward one.
+  const sorted = [...passes].sort((a, b) => b.target.z - a.target.z)
+  const front = sorted[0]
+  const rest = Math.max(holderPos.z, ...sorted.slice(1).map(p => p.target.z))
+  let line = Math.min(46, (front?.target.z ?? holderPos.z) + range(r, 1.5, 3.5))
+  // Only a long or through ball can be caught offside, and there is always an onside pass left.
+  if (front && front.kind !== 'short' && sorted.length > 1 && front.target.z > 2 && r() < OFFSIDE_CHANCE) {
+    const trap = front.target.z - range(r, 1.5, 3)
+    if (trap > rest + 1.5) line = trap
+  }
+  for (const p of rivals) p.z = Math.min(p.z, line)
+  rivals[FIELD_PLAYERS - 1].z = line
+  const defenders = [...rivals.map(p => p.z), THEIR_KEEPER_Z]
+  for (const p of passes) p.offside = isOffside(p.target, holderPos, defenders)
+  return { holder: 0, mates, rivals, passes, shot: shotFrom(holderPos), offsideLine: offsideLine(defenders) }
 }
 /** Where a new attack starts: kick-off at the centre spot, or a defender after a save. */
 export function restartPoint(kind: 'kickoff' | 'save', r: Rng): Vec2 {

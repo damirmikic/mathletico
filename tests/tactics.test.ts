@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rng } from '../src/game/math'
-import { FIELD_PLAYERS, PITCH, SHOT_RANGE, THEIR_GOAL, dist, planAttack, restartPoint, shotFrom, shotTier } from '../src/game/tactics'
+import { FIELD_PLAYERS, PITCH, SHOT_RANGE, THEIR_GOAL, THEIR_KEEPER_Z, dist, isOffside, offsideLine, planAttack, restartPoint, shotFrom, shotTier } from '../src/game/tactics'
 const onPitch = (p: { x: number; z: number }) => Math.abs(p.x) < PITCH.halfWidth && Math.abs(p.z) < PITCH.halfLength
 describe('attack planning', () => {
   it('places full teams on the pitch and offers at least one pass', () => {
@@ -49,5 +49,36 @@ describe('attack planning', () => {
     expect(restartPoint('kickoff', rng(1))).toEqual({ x: 0, z: -1 })
     const r = rng(2)
     for (let i = 0; i < 50; i += 1) expect(restartPoint('save', r).z).toBeLessThan(-30)
+  })
+})
+describe('offside', () => {
+  it('uses the second-last defender, onside when level, never in our half or behind the ball', () => {
+    const keeper = THEIR_KEEPER_Z
+    expect(offsideLine([10, 30, 20, keeper])).toBe(30)
+    expect(isOffside({ x: 0, z: 31 }, { x: 0, z: 10 }, [30, keeper])).toBe(true)
+    expect(isOffside({ x: 0, z: 30 }, { x: 0, z: 10 }, [30, keeper])).toBe(false)
+    expect(isOffside({ x: 0, z: -5 }, { x: 0, z: -20 }, [-10, keeper])).toBe(false)
+    expect(isOffside({ x: 0, z: 31 }, { x: 0, z: 35 }, [30, keeper])).toBe(false)
+  })
+  it('sometimes leaves the most forward runner offside, never the other passes', () => {
+    const r = rng(11)
+    let flagged = 0
+    let plans = 0
+    for (let i = 0; i < 600; i += 1) {
+      const plan = planAttack({ x: (r() - 0.5) * 40, z: -10 + r() * 40 }, r)
+      const defenders = [...plan.rivals.map(p => p.z), THEIR_KEEPER_Z]
+      expect(plan.offsideLine).toBe(offsideLine(defenders))
+      const front = Math.max(...plan.passes.map(p => p.target.z))
+      for (const pass of plan.passes) {
+        expect(pass.offside).toBe(isOffside(pass.target, plan.mates[0], defenders))
+        if (pass.offside) expect(pass.target.z).toBe(front)
+        if (pass.offside) expect(pass.kind).not.toBe('short')
+      }
+      expect(plan.passes.some(p => !p.offside)).toBe(true)
+      if (front > 2) plans += 1
+      if (plan.passes.some(p => p.offside)) flagged += 1
+    }
+    expect(flagged / plans).toBeGreaterThan(0.1)
+    expect(flagged / plans).toBeLessThan(0.4)
   })
 })

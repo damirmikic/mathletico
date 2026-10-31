@@ -7,7 +7,11 @@ import { KIT_IDS, KITS, isKit, matchKits } from '../game/kits'
 import { installMode, onInstallChange, promptInstall } from '../engine/pwa'
 import type { Problem } from '../game/math'
 import { accuracy, formatClock, formatMinute, stars, type MatchState, type Mistake } from '../game/rules'
-export type Screen = 'boot' | 'title' | 'team' | 'level' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results'
+import { claimDaily, dayKey, divisionProgress, TROPHY_IDS, trophyCoins, type MatchSummary } from '../game/rewards'
+import { BALL_IDS, BALLS, KIT_PRICES, owns, POWER_IDS, price, type Item, type PowerId } from '../game/shop'
+import { CONFIG } from '../game/config'
+export type Screen = 'boot' | 'title' | 'team' | 'level' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results' | 'shop' | 'career'
+type ShopTab = 'kit' | 'ball' | 'power'
 export type UiActions = {
   play(level: Level): void
   restart(): void
@@ -18,12 +22,18 @@ export type UiActions = {
   pass(index: number): void
   shot(): void
   answer(value: number): void
+  /** Spend coins; false when it cannot be bought. */
+  buy(item: Item): boolean
+  /** Use one power-up from the stock; false when none are left. */
+  power(id: PowerId): boolean
 }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const LEVELS: Level[] = ['easy', 'medium', 'hard']
 const ICON = {
   pass: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4-7 10-10 16-10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="m15 3 5 4-5 4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   shot: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="15" cy="11" r="3.2" fill="currentColor"/><path d="M3 21h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  coin: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffd23f" stroke="#8a5a00" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#8a5a00" stroke-width="1.6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>',
   ball: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#fff" stroke="#0b1530" stroke-width="4"/><path d="m32 18 11 8-4 13H25l-4-13z" fill="#0b1530"/><path d="M32 4v14M43 26l17-5M39 39l9 15M25 39l-9 15M21 26 4 21" stroke="#0b1530" stroke-width="3"/></svg>',
 }
@@ -50,6 +60,12 @@ export class Ui {
   private justInstalled = false
   private teamReturn: Screen = 'title'
   private coachTimer = 0
+  private toastTimer = 0
+  private shopTab: ShopTab = 'kit'
+  private shopReturn: Screen = 'title'
+  private summary: MatchSummary | null = null
+  /** Power-ups already used on the current problem. */
+  private used = new Set<PowerId>()
   constructor(
     private readonly i18n: I18n,
     private readonly save: SaveStore,
@@ -79,11 +95,17 @@ export class Ui {
         <div class="title-wrap">
           <h1 class="logo"><span class="logo-math">Math</span><span class="logo-kick">letico</span></h1>
           <p class="tagline" data-t="title.tagline"></p>
+          <div class="wallet"></div>
           <div class="menu">
             <button class="btn btn-primary" data-nav data-act="toLevel" data-t="title.play"></button>
-            <button class="btn" data-nav data-act="team" data-t="title.team"></button>
-            <button class="btn" data-nav data-act="leaderboard" data-t="title.leaderboard"></button>
-            <button class="btn" data-nav data-act="settings" data-t="title.settings"></button>
+            <button class="btn btn-daily" data-nav data-act="daily"></button>
+            <div class="menu-grid">
+              <button class="btn" data-nav data-act="team" data-t="title.team"></button>
+              <button class="btn" data-nav data-act="shop" data-t="title.shop"></button>
+              <button class="btn" data-nav data-act="career" data-t="title.career"></button>
+              <button class="btn" data-nav data-act="leaderboard" data-t="title.leaderboard"></button>
+            </div>
+            <button class="btn btn-small" data-nav data-act="settings" data-t="title.settings"></button>
           </div>
           <p class="title-hint" data-t="title.hint"></p>
           <div class="install">
@@ -106,7 +128,7 @@ export class Ui {
                 <div class="stepper"><button data-nav data-num="-1" aria-label="−1">−</button><b class="num-value"></b><button data-nav data-num="1" aria-label="+1">+</button></div>
               </div>
               <div class="field"><span data-t="team.colors"></span>
-                <div class="kits">${KIT_IDS.map(id => `<button class="kit" data-nav data-kit="${id}" style="--k:${KITS[id].shirt};--t:${KITS[id].trim}"></button>`).join('')}</div>
+                <div class="kits">${KIT_IDS.map(id => `<button class="kit" data-nav data-kit="${id}" style="--k:${KITS[id].shirt};--t:${KITS[id].trim}">${ICON.lock}</button>`).join('')}</div>
               </div>
               <p class="vs"></p>
             </div>
@@ -129,7 +151,7 @@ export class Ui {
       </section>
       <section class="screen hud" data-screen="hud">
         <div class="hud-top">
-          <div class="hud-points"><small data-t="hud.points"></small><b class="pts">0</b><span class="streak"></span></div>
+          <div class="hud-points"><small data-t="hud.points"></small><b class="pts">0</b><span class="streak"></span><span class="hud-coins">${ICON.coin}<b>0</b></span></div>
           <div class="scoreboard">
             <span class="team us" data-t="team.us"></span>
             <b class="goals us">0</b><i>:</i><b class="goals them">0</b>
@@ -142,10 +164,11 @@ export class Ui {
         <div class="banner"><b></b><small></small></div>
         <div class="dock">
           <p class="dock-title" data-t="choose.title"></p>
+          <p class="dock-warn" data-t="choose.offsideWarn"></p>
           <div class="cards"></div>
         </div>
         <div class="board">
-          <div class="board-head"><span class="board-label"></span><span class="tier-pill"></span></div>
+          <div class="board-head"><span class="board-label"></span><span class="powers"></span><span class="tier-pill"></span></div>
           <div class="timer"><i></i><span class="secs"></span></div>
           <div class="expr"></div>
           <div class="answers"></div>
@@ -173,7 +196,10 @@ export class Ui {
       </section>
       <section class="screen settings" data-screen="settings"><div class="modal wide settings-body"></div></section>
       <section class="screen leaderboard" data-screen="leaderboard"><div class="modal wide board-list"></div></section>
-      <section class="screen results" data-screen="results"><div class="modal wide results-body"></div></section>`
+      <section class="screen results" data-screen="results"><div class="modal wide results-body"></div></section>
+      <section class="screen shop" data-screen="shop"><div class="modal wide shop-body"></div></section>
+      <section class="screen career" data-screen="career"><div class="modal wide career-body"></div></section>
+      <div class="toast"></div>`
     this.root.querySelectorAll<HTMLElement>('[data-screen]').forEach(el => this.screens.set(el.dataset.screen as Screen, el))
     this.root.addEventListener('click', e => this.onClick(e))
     const nameInput = this.q<HTMLInputElement>('.team-name')
@@ -192,6 +218,9 @@ export class Ui {
     this.renderSettings()
     this.renderLeaderboard()
     this.renderTeam()
+    this.renderWallet()
+    if (this.screen === 'shop') this.renderShop()
+    if (this.screen === 'career') this.renderCareer()
     if (this.screen === 'results' && this.pendingMatch) this.renderResults(this.pendingMatch)
     if (this.choices.length) this.showChoices(this.choices)
     this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
@@ -205,6 +234,9 @@ export class Ui {
     this.screen = screen
     for (const [name, el] of this.screens) el.classList.toggle('is-active', name === screen || (name === 'hud' && (screen === 'pause' || screen === 'results' || (screen === 'settings' && this.settingsReturn === 'pause'))))
     if (screen === 'leaderboard') this.renderLeaderboard()
+    if (screen === 'title') this.renderWallet()
+    if (screen === 'shop') this.renderShop()
+    if (screen === 'career') this.renderCareer()
     if (screen === 'settings') this.renderSettings()
     if (screen === 'team') {
       this.q<HTMLInputElement>('.team-name').value = this.save.data.playerName
@@ -249,9 +281,29 @@ export class Ui {
       return
     }
     if (el.dataset.kit && isKit(el.dataset.kit)) {
-      this.actions.settings({ kit: el.dataset.kit })
       this.audio.play('ui')
+      if (!this.save.data.ownedKits.includes(el.dataset.kit)) {
+        // Locked kit: open the shop on the kits tab.
+        this.openShop('kit', 'team')
+        return
+      }
+      this.actions.settings({ kit: el.dataset.kit })
       this.renderTeam()
+      return
+    }
+    if (el.dataset.tab) {
+      this.shopTab = el.dataset.tab as ShopTab
+      this.audio.play('ui')
+      this.renderShop()
+      this.root.querySelector<HTMLElement>(`[data-tab="${this.shopTab}"]`)?.focus({ preventScroll: true })
+      return
+    }
+    if (el.dataset.item) {
+      this.shopItem(el.dataset.item)
+      return
+    }
+    if (el.dataset.power) {
+      this.usePower(el.dataset.power as PowerId)
       return
     }
     if (el.dataset.num) {
@@ -280,6 +332,9 @@ export class Ui {
       case 'start': this.actions.play(this.save.data.level); break
       case 'back': this.back(); break
       case 'leaderboard': this.show('leaderboard'); break
+      case 'shop': this.openShop(this.shopTab, this.screen === 'results' ? 'results' : 'title'); break
+      case 'career': this.show('career'); break
+      case 'daily': this.claimDaily(); break
       case 'settings': this.settingsReturn = this.screen === 'pause' ? 'pause' : 'title'; this.show('settings'); break
       case 'resume': this.actions.resume(); break
       case 'restart': this.actions.restart(); break
@@ -295,7 +350,8 @@ export class Ui {
   private back(): void {
     if (this.screen === 'settings') this.show(this.settingsReturn)
     else if (this.screen === 'pause') this.actions.resume()
-    else if (this.screen === 'level' || this.screen === 'leaderboard') this.show('title')
+    else if (this.screen === 'level' || this.screen === 'leaderboard' || this.screen === 'career') this.show('title')
+    else if (this.screen === 'shop') this.show(this.shopReturn)
     else if (this.screen === 'team') this.show(this.teamReturn)
   }
   private pick(c: Choice): void {
@@ -317,6 +373,8 @@ export class Ui {
     if (this.screen !== 'hud') return
     const board = this.q('.board').classList.contains('is-on')
     if (board && this.problem) {
+      if (e.key.toLowerCase() === 'f') return this.usePower('fifty')
+      if (e.key.toLowerCase() === 't') return this.usePower('time')
       if (this.save.data.answerMode === 'type') {
         if (/^[0-9]$/.test(e.key)) this.typeKey(e.key)
         else if (e.key === 'Backspace') this.typeKey('del')
@@ -373,6 +431,9 @@ export class Ui {
     const streak = this.q('.streak')
     streak.textContent = m.streak >= 2 ? this.t('hud.streak', { n: m.streak }) : ''
     streak.classList.toggle('is-on', m.streak >= 2)
+    const coins = this.q('.hud-coins')
+    coins.classList.toggle('is-on', m.coins > 0)
+    coins.querySelector('b')!.textContent = String(m.coins)
     this.q('.goals.us').textContent = String(m.us)
     this.q('.goals.them').textContent = String(m.them)
     this.q('.minute').textContent = formatMinute(m.minute)
@@ -402,6 +463,7 @@ export class Ui {
         <span class="key">${c.kind === 'shot' ? 'S' : i + 1}</span>
         <span class="card-icon">${c.kind === 'pass' ? ICON.pass : ICON.shot}</span>
         <span class="card-text"><b>${esc(label)}</b><small>${esc(this.t(`tier.${tier}`))}${detail ? ` · ${esc(detail)}` : ''}</small></span>
+        ${c.kind === 'pass' && c.coin ? `<span class="card-coin" title="${esc(this.t('choose.coin'))}">${ICON.coin}</span>` : ''}
       </button>`
     }).join('')
     this.q('.dock').classList.add('is-on')
@@ -410,6 +472,7 @@ export class Ui {
     this.problem = problem
     this.typed = ''
     this.lastTick = -1
+    this.used = new Set()
     this.q('.dock').classList.remove('is-on')
     const board = this.q('.board')
     board.className = `board is-on tier-${problem.tier} ctx-${context.kind}`
@@ -421,6 +484,7 @@ export class Ui {
     const typeMode = this.save.data.answerMode === 'type'
     board.classList.toggle('mode-type', typeMode)
     this.q('.answers').innerHTML = typeMode ? '' : problem.choices.map((v, i) => `<button class="answer" data-nav data-choice="${v}"><span class="key">${i + 1}</span>${v}</button>`).join('')
+    this.renderPowers()
     if (typeMode) {
       this.q('.keypad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok']
         .map(k => `<button class="kp ${k === 'ok' ? 'kp-ok' : k === 'del' ? 'kp-del' : ''}" data-nav data-key="${k}">${k === 'del' ? '⌫' : k === 'ok' ? '✓' : k}</button>`).join('')
@@ -428,6 +492,28 @@ export class Ui {
     }
     const first = this.navItems().find(el => board.contains(el))
     if (first && this.input.method === 'gamepad') first.focus({ preventScroll: true })
+  }
+  private renderPowers(): void {
+    const typeMode = this.save.data.answerMode === 'type'
+    this.q('.powers').innerHTML = POWER_IDS.map(id => {
+      const n = this.save.data.powers[id]
+      const off = n <= 0 || this.used.has(id) || (id === 'fifty' && typeMode)
+      return `<button class="power" data-power="${id}" ${off ? 'disabled' : ''} title="${esc(this.t(`power.${id}.desc`, { s: CONFIG.power.extraTime }))}">${esc(this.t(`power.${id}`, { s: CONFIG.power.extraTime }))}<i>${n}</i></button>`
+    }).join('')
+  }
+  private usePower(id: PowerId): void {
+    const problem = this.problem
+    if (!problem || this.used.has(id)) return
+    if (id === 'fifty' && this.save.data.answerMode === 'type') return
+    if (!this.actions.power(id)) return
+    this.used.add(id)
+    this.audio.play('ui')
+    if (id === 'fifty') {
+      // Hide two wrong answers, chosen at random.
+      const wrong = [...this.root.querySelectorAll<HTMLButtonElement>('.answer')].filter(b => Number(b.dataset.choice) !== problem.answer)
+      wrong.sort(() => Math.random() - 0.5).slice(0, 2).forEach(b => { b.disabled = true; b.classList.add('is-out') })
+    }
+    this.renderPowers()
   }
   private typeKey(k: string): void {
     if (!this.problem) return
@@ -474,7 +560,13 @@ export class Ui {
     clearTimeout(this.coachTimer)
     this.coachTimer = window.setTimeout(() => el.classList.remove('is-on'), 2600)
   }
-  popup(text: string, at: { x: number; y: number }, kind: 'score' | 'hurt'): void {
+  offsideLine(on: boolean): void {
+    this.q('.dock-warn').classList.toggle('is-on', on)
+  }
+  coins(amount: number, at: { x: number; y: number }): void {
+    this.popup(this.t('coins.plus', { n: amount }), at, 'coin')
+  }
+  popup(text: string, at: { x: number; y: number }, kind: 'score' | 'hurt' | 'coin'): void {
     const el = document.createElement('div')
     el.className = `popup ${kind}`
     el.textContent = text
@@ -491,8 +583,9 @@ export class Ui {
     el.classList.toggle('is-on', !!hint)
   }
   // ─── results ─────────────────────────────────────────────────────────
-  showResults(m: MatchState): void {
+  showResults(m: MatchState, summary: MatchSummary | null = null): void {
     this.pendingMatch = m
+    this.summary = summary
     this.savedRank = null
     this.reviewing = false
     this.renderResults(m)
@@ -509,6 +602,7 @@ export class Ui {
       [this.t('results.correct'), `${m.correct} / ${m.answered} (${acc}%)`],
       [this.t('results.streak'), String(m.bestStreak)],
       [this.t('results.saves'), String(m.saves)],
+      [this.t('results.offsides'), String(m.offsides)],
       [this.t('results.time'), formatClock(m.elapsed)],
       [this.t('results.bonus'), `+${m.resultBonus}`],
     ]
@@ -517,8 +611,9 @@ export class Ui {
         <div class="stars">${[0, 1, 2].map(i => `<span class="${i < s ? 'on' : ''}">★</span>`).join('')}</div>
       </div>
       <div class="final-score"><span>${esc(this.t('team.us'))}</span><b>${m.us} : ${m.them}</b><span>${esc(this.opponentName())}</span></div>
-      ${this.reviewing ? this.renderReview(m.mistakes) : `<table class="stats">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}
-        <tr class="total"><td>${esc(this.t('results.total'))}</td><td>${m.points}</td></tr></table>
+      ${this.reviewing ? this.renderReview(m.mistakes) : `<div class="results-cols"><div><table class="stats">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}
+        <tr class="total"><td>${esc(this.t('results.total'))}</td><td>${m.points}</td></tr></table></div>
+      ${this.renderRewards()}</div>
       ${savedRank !== null ? `<p class="note ok">${esc(savedRank >= 0 ? this.t('results.saved', { rank: savedRank + 1 }) : this.t('results.notRanked'))}</p>`
         : m.unranked ? `<p class="note">${esc(this.t('results.unranked'))}</p>` : `
         <label class="name-row"><span>${esc(this.t('results.name'))}</span>
@@ -526,6 +621,7 @@ export class Ui {
           <button class="btn btn-small" data-nav data-act="saveScore">${esc(this.t('results.save'))}</button></label>`}`}
       <div class="row">
         <button class="btn btn-small review-btn" data-nav data-act="review">${esc(this.reviewing ? this.t('results.stats') : this.t('results.review', { n: m.mistakes.length }))}</button>
+        <button class="btn btn-small" data-nav data-act="shop">${esc(this.t('title.shop'))}</button>
         <button class="btn" data-nav data-act="menu">${esc(this.t('results.menu'))}</button>
         <button class="btn btn-primary" data-nav data-act="retry">${esc(this.t('results.retry'))}</button>
       </div>`
@@ -549,9 +645,13 @@ export class Ui {
     </svg>`
     this.q('.num-value').textContent = String(d.shirtNumber)
     this.root.querySelectorAll<HTMLElement>('[data-kit]').forEach(el => {
-      el.classList.toggle('is-selected', el.dataset.kit === d.kit)
-      el.setAttribute('aria-label', this.t(`kit.${el.dataset.kit}`))
-      el.title = this.t(`kit.${el.dataset.kit}`)
+      const id = el.dataset.kit as keyof typeof KITS
+      const locked = !d.ownedKits.includes(id)
+      el.classList.toggle('is-selected', id === d.kit)
+      el.classList.toggle('is-locked', locked)
+      const name = this.t(`kit.${id}`)
+      el.title = locked ? `${name} — ${this.t('team.locked', { n: KIT_PRICES[id] })}` : name
+      el.setAttribute('aria-label', el.title)
     })
     this.q('.vs').textContent = this.t('team.vs', { team: this.opponentName() })
     this.q('.scoreboard .team.them').textContent = this.opponentName()
@@ -584,6 +684,142 @@ export class Ui {
       <table class="scores"><thead><tr><th>${esc(this.t('col.rank'))}</th><th>${esc(this.t('col.name'))}</th><th>${esc(this.t('col.result'))}</th><th>${esc(this.t('col.level'))}</th><th>${esc(this.t('col.points'))}</th></tr></thead>
       <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.name)}</td><td>${e.us} : ${e.them}</td><td>${esc(this.t(`level.${e.level}`))}</td><td>${e.score}</td></tr>`).join('')}</tbody></table>`}
       <div class="row"><button class="btn" data-nav data-act="back">${esc(this.t('back'))}</button></div>`
+  }
+  // ─── coins, shop, career ─────────────────────────────────────────────
+  private coinTag(n: number): string {
+    return `<span class="coin-tag">${ICON.coin}<b>${n}</b></span>`
+  }
+  private renderWallet(): void {
+    const d = this.save.data
+    const { division } = divisionProgress(d.league)
+    this.q('.wallet').innerHTML = `${this.coinTag(d.coins)}<span class="div-chip div-${division}">${esc(this.t(`division.${division}`))} · ${d.league}</span>`
+    const daily = claimDaily(d.dailyDay, d.dailyStreak, dayKey(new Date()))
+    const btn = this.q('.btn-daily')
+    btn.hidden = !daily
+    if (daily) btn.innerHTML = `${ICON.coin} ${esc(this.t('daily.claim', { n: daily.coins }))}`
+  }
+  private claimDaily(): void {
+    const d = this.save.data
+    const today = dayKey(new Date())
+    const daily = claimDaily(d.dailyDay, d.dailyStreak, today)
+    if (!daily) return
+    this.actions.settings({ coins: d.coins + daily.coins, dailyDay: today, dailyStreak: daily.streak })
+    this.audio.play('goal')
+    this.toast(this.t('daily.got', { n: daily.coins, d: daily.streak }))
+    this.renderWallet()
+    this.navItems()[0]?.focus({ preventScroll: true })
+  }
+  private toast(text: string): void {
+    const el = this.q('.toast')
+    el.textContent = text
+    el.classList.add('is-on')
+    clearTimeout(this.toastTimer)
+    this.toastTimer = window.setTimeout(() => el.classList.remove('is-on'), 2600)
+  }
+  private openShop(tab: ShopTab, from: Screen): void {
+    this.shopTab = tab
+    this.shopReturn = from
+    this.show('shop')
+  }
+  private shopItems(): Item[] {
+    if (this.shopTab === 'kit') return KIT_IDS.map(id => ({ kind: 'kit', id }))
+    if (this.shopTab === 'ball') return BALL_IDS.map(id => ({ kind: 'ball', id }))
+    return POWER_IDS.map(id => ({ kind: 'power', id }))
+  }
+  private renderShop(): void {
+    const d = this.save.data
+    const tabs: ShopTab[] = ['kit', 'ball', 'power']
+    const items = this.shopItems().map((item, i) => {
+      const bought = owns(d, item)
+      const equipped = (item.kind === 'kit' && d.kit === item.id) || (item.kind === 'ball' && d.ball === item.id)
+      const cost = price(item)
+      let preview = ''
+      let name = ''
+      let state = ''
+      if (item.kind === 'kit') {
+        const k = KITS[item.id]
+        preview = `<span class="swatch kit-swatch" style="--k:${k.shirt};--t:${k.trim}"></span>`
+        name = this.t(`kit.${item.id}`)
+      } else if (item.kind === 'ball') {
+        const b = BALLS[item.id]
+        preview = `<span class="swatch ball-swatch" style="--b:${b.base};--s:${b.spots}"></span>`
+        name = this.t(`ball.${item.id}`)
+      } else {
+        preview = `<span class="swatch power-swatch">${esc(this.t(`power.${item.id}`, { s: CONFIG.power.extraTime }))}</span>`
+        name = this.t(`power.${item.id}.name`)
+      }
+      if (item.kind === 'power') state = bought ? this.t('shop.max') : `${this.t('shop.have', { n: d.powers[item.id] })}`
+      else state = equipped ? this.t('shop.equipped') : bought ? this.t('shop.equip') : ''
+      const poor = !bought && d.coins < cost
+      return `<button class="shop-item ${equipped ? 'is-equipped' : ''} ${poor ? 'is-poor' : ''}" data-nav data-item="${i}">
+        ${preview}<b>${esc(name)}</b>
+        ${item.kind === 'power' ? `<small>${esc(this.t(`power.${item.id}.desc`, { s: CONFIG.power.extraTime }))}</small>` : ''}
+        <span class="shop-state">${state ? `<em>${esc(state)}</em>` : ''}${bought ? '' : this.coinTag(cost)}</span>
+      </button>`
+    }).join('')
+    this.q('.shop-body').innerHTML = `
+      <h2>${esc(this.t('shop.title'))}</h2>
+      <div class="shop-head">${this.coinTag(d.coins)}
+        <div class="seg">${tabs.map(tab => `<button data-nav data-tab="${tab}" class="${tab === this.shopTab ? 'is-on' : ''}">${esc(this.t(`shop.${tab}`))}</button>`).join('')}</div>
+      </div>
+      <div class="shop-grid">${items}</div>
+      <div class="row"><button class="btn" data-nav data-act="back">${esc(this.t('back'))}</button></div>`
+  }
+  private shopItem(index: string): void {
+    const item = this.shopItems()[Number(index)]
+    if (!item) return
+    const d = this.save.data
+    if (item.kind !== 'power' && owns(d, item)) {
+      this.audio.play('ui')
+      this.actions.settings(item.kind === 'kit' ? { kit: item.id } : { ball: item.id })
+    } else if (this.actions.buy(item)) {
+      this.audio.play('correct')
+      this.toast(this.t('shop.bought'))
+      if (item.kind === 'kit') this.actions.settings({ kit: item.id })
+      else if (item.kind === 'ball') this.actions.settings({ ball: item.id })
+    } else {
+      this.audio.play('wrong')
+      if (!owns(d, item)) this.toast(this.t('shop.tooPoor'))
+    }
+    this.renderShop()
+    this.renderTeam()
+    this.root.querySelector<HTMLElement>(`[data-item="${index}"]`)?.focus({ preventScroll: true })
+  }
+  private renderCareer(): void {
+    const d = this.save.data
+    const p = divisionProgress(d.league)
+    const next = p.next === null ? this.t('career.top') : this.t('career.next', { n: p.next - d.league, div: this.t(`division.${p.division + 1}`) })
+    this.q('.career-body').innerHTML = `
+      <h2>${esc(this.t('career.title'))}</h2>
+      <div class="career-div div-${p.division}"><small>${esc(this.t('career.division'))}</small><b>${esc(this.t(`division.${p.division}`))}</b></div>
+      <div class="progress"><i style="width:${Math.round(p.fraction * 100)}%"></i></div>
+      <p class="note">${esc(next)}</p>
+      <div class="career-stats">
+        <span><b>${d.league}</b><small>${esc(this.t('career.points'))}</small></span>
+        <span><b>${d.record.w}</b><small>${esc(this.t('career.wins'))}</small></span>
+        <span><b>${d.record.d}</b><small>${esc(this.t('career.draws'))}</small></span>
+        <span><b>${d.record.l}</b><small>${esc(this.t('career.losses'))}</small></span>
+      </div>
+      <p class="note">${esc(this.t('career.rules', { w: CONFIG.rewards.leagueWin, d: CONFIG.rewards.leagueDraw }))}</p>
+      <h3 class="review-title">${esc(this.t('career.trophies', { n: d.trophies.length, total: TROPHY_IDS.length }))}</h3>
+      <ul class="trophies">${TROPHY_IDS.map(id => `<li class="${d.trophies.includes(id) ? 'is-won' : ''}"><span class="cup">🏆</span>
+        <span><b>${esc(this.t(`trophy.${id}`))}</b><small>${esc(this.t(`trophy.${id}.desc`))}</small></span>${this.coinTag(trophyCoins(id))}</li>`).join('')}</ul>
+      <div class="row"><button class="btn" data-nav data-act="back">${esc(this.t('back'))}</button></div>`
+  }
+  private renderRewards(): string {
+    const s = this.summary
+    if (!s || s.reward.lines.length === 0) return ''
+    const lines = s.reward.lines.map(l => `<tr><td>${esc(this.t(`reward.${l.key}`, { n: l.n ?? 0 }))}</td><td>${this.coinTag(l.coins)}</td></tr>`).join('')
+    const trophies = s.trophies.map(id => `<tr class="trophy-row"><td>🏆 ${esc(this.t(`trophy.${id}`))}</td><td>${this.coinTag(trophyCoins(id))}</td></tr>`).join('')
+    const total = s.reward.coins + s.trophyCoins
+    const p = divisionProgress(this.save.data.league)
+    const promoted = s.divisionAfter > s.divisionBefore
+    return `<div><h3 class="review-title">${esc(this.t('results.rewards'))}</h3>
+      <table class="stats rewards">${lines}${trophies}
+        <tr class="total"><td>${esc(this.t('results.coinsTotal'))}</td><td>${this.coinTag(total)}</td></tr>
+        <tr><td>${esc(this.t('results.league'))}</td><td>+${s.reward.league} · ${esc(this.t(`division.${p.division}`))}</td></tr></table>
+      <div class="progress"><i style="width:${Math.round(p.fraction * 100)}%"></i></div>
+      ${promoted ? `<p class="note ok promoted">${esc(this.t('results.promoted', { div: this.t(`division.${s.divisionAfter}`) }))}</p>` : ''}</div>`
   }
   // ─── settings ────────────────────────────────────────────────────────
   private renderSettings(): void {

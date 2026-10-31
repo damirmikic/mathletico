@@ -2,13 +2,20 @@
 
 A 3D football game where every pass, shot and save depends on solving a math problem.
 You are the star of Mathletico FC: pick your name, shirt number and team colours under "My team".
+
+- **Offside:** while you pick a pass in the opponent half, a yellow line marks the second-last defender.
+  A long or through ball to a team-mate beyond it is flagged, and the opponent restarts with a free kick.
+- **Coins:** earned every match (result, goals, stars, saves, streaks, level bonus), by picking up gold
+  coins on the pitch with a correct pass, from trophies and from the daily reward.
+- **League:** 3 points for a win and 1 for a draw, with promotion through five divisions (Career screen).
+- **Shop:** kits, ball designs and power-ups (50:50, extra time) bought with coins.
 Built with three.js + TypeScript + Vite. All visuals and audio are procedural — no model,
 texture or sound files.
 
 ```bash
 pnpm install
 pnpm dev        # http://localhost:5173
-pnpm test       # unit tests (rules, math ladder, coach, tactics, save, i18n)
+pnpm test       # unit tests (rules, math ladder, coach, tactics, offside, rewards, shop, save, i18n)
 pnpm build      # typecheck + production build into dist/
 pnpm preview    # serve dist/ on :4173, then:
 pnpm shots      # headless Chrome plays a full match and saves screenshots to shots/
@@ -39,7 +46,9 @@ Icons are rendered from `assets/icon.svg` with `pnpm icons`.
 | `src/game/math.ts` | Problem generator: a 9-rung difficulty ladder (3 levels × 3 action tiers) |
 | `src/game/coach.ts` | Adaptive difficulty: shifts problems ±2 rungs based on recent answers |
 | `src/game/kits.ts` | Team kits, opponent kit pairing, squad shirt numbers |
-| `src/game/tactics.ts` | Pure attack planning: positions, pass options, shot range |
+| `src/game/tactics.ts` | Pure attack planning: positions, pass options, shot range, offside |
+| `src/game/rewards.ts` | Pure career rules: match coins, league divisions, trophies, daily reward |
+| `src/game/shop.ts` | Shop catalogue (kits, balls, power-ups) and purchase logic |
 | `src/game/game.ts` | Match orchestration: scripted pass/shot/defence sequences, camera |
 | `src/game/pitch.ts`, `players.ts`, `fx.ts` | Procedural stadium, footballers, ball, confetti |
 | `src/game/config.ts`, `tuning.ts` | All gameplay numbers; tuning guard marks modified runs unranked |
