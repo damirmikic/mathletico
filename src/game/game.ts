@@ -782,13 +782,15 @@ export class Game {
       this.camLook.set(0, 0, 0)
       return
     }
-    // Broadcast camera: elevated on the near touchline, slightly behind the play.
-    const b = this.ball.pos
-    this.focus.lerp(new THREE.Vector3(THREE.MathUtils.clamp(b.x, -22, 22), 0, THREE.MathUtils.clamp(b.z, -40, 40)), Math.min(1, dt * 2.6))
+    // Broadcast camera: elevated on the near touchline, moving with the ball and its carrier.
+    const t = this.cameraTarget()
+    const live = this.mode === 'playing' || this.mode === 'ended'
+    // Exponential smoothing, the same at any frame rate; fast enough to keep up with shots.
+    this.focus.lerp(new THREE.Vector3(THREE.MathUtils.clamp(t.x, -PITCH.halfWidth + 4, PITCH.halfWidth - 4), 0, THREE.MathUtils.clamp(t.z, -PITCH.halfLength + 3, PITCH.halfLength - 3)), live ? 1 - Math.exp(-dt * 6) : 0)
     const d = CONFIG.camera.distance
-    const wantPos = new THREE.Vector3(this.focus.x * 0.35 - d, CONFIG.camera.height, this.focus.z - d * 0.32)
-    const wantLook = new THREE.Vector3(this.focus.x * 0.55 + 2, 0, this.focus.z + 2.5)
-    const k = this.mode === 'playing' || this.mode === 'ended' ? Math.min(1, dt * 2.2) : 0
+    const wantPos = new THREE.Vector3(this.focus.x * 0.6 - d, CONFIG.camera.height, this.focus.z - d * 0.32)
+    const wantLook = new THREE.Vector3(this.focus.x, 0, this.focus.z + 1)
+    const k = live ? 1 - Math.exp(-dt * 5) : 0
     this.camPos.lerp(wantPos, k)
     this.camLook.lerp(wantLook, k)
     cam.position.copy(this.camPos)
@@ -798,6 +800,16 @@ export class Game {
       cam.position.y += (Math.random() - 0.5) * this.shake * 0.8
     }
     cam.lookAt(this.camLook)
+  }
+  /** What the camera follows: the ball in flight (leaning toward where it lands), otherwise its carrier. */
+  private cameraTarget(): THREE.Vector3 {
+    const ball = this.ball.pos
+    const landing = this.ball.landing
+    if (landing) return ball.clone().lerp(landing, 0.4)
+    const at = (this.owner?.pos ?? ball).clone()
+    // While the player picks a pass, look a little up-field so the targets stay in view.
+    if (this.stage === 'choose' && this.plan) at.z += 6
+    return at
   }
   project(world: THREE.Vector3): { x: number; y: number } {
     const v = world.clone().project(this.camera)

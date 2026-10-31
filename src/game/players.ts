@@ -251,6 +251,10 @@ export class Ball {
   get flying(): boolean {
     return this.flight !== null
   }
+  /** Where a ball in flight will land (null when it is not flying). */
+  get landing(): THREE.Vector3 | null {
+    return this.flight?.to ?? null
+  }
   /** Repaint the panels for a ball design from the shop. */
   paint(base: string, spots: string): void {
     ballCanvas(base, spots, this.canvas)
