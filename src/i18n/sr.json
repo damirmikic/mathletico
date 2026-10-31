@@ -277,5 +277,7 @@
   "transfers.offer": "PONUDA — prihvati!",
   "transfers.needDivision": "liga: {div}",
   "transfers.needForm": "forma {n}+",
-  "transfers.done": "Dobrodošao u {club}!"
+  "transfers.done": "Dobrodošao u {club}!",
+  "update.ready": "Nova verzija igre je spremna!",
+  "update.reload": "Osveži"
 }

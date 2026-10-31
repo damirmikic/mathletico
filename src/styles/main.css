@@ -483,3 +483,10 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
 @media (max-width: 480px) {
   .menu-grid { grid-template-columns: 1fr 1fr; }
 }
+/* ─── New version ────────────────────────────────────────────────────── */
+.update { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin: -14px auto 18px; padding: 8px 10px 8px 16px; width: fit-content; max-width: 92vw; border-radius: 14px; background: rgba(11,21,48,0.88); box-shadow: inset 0 0 0 2px var(--lime), 0 0 24px rgba(198,255,61,0.3); font-weight: 800; animation: pop 0.4s ease; }
+.update[hidden] { display: none; }
+.update span::before { content: '★ '; color: var(--lime); }
+@media (max-height: 520px) {
+  .update { margin: 6px auto 8px; padding: 5px 6px 5px 12px; font-size: 14px; }
+}

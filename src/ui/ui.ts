@@ -4,7 +4,7 @@ import type { Input } from '../engine/input'
 import { defaultSave, insertScore, type Level, type SaveData, type SaveStore } from '../engine/save'
 import type { Banner, Choice, Context, Hint } from '../game/game'
 import { KIT_IDS, KITS, isKit } from '../game/kits'
-import { installMode, onInstallChange, promptInstall } from '../engine/pwa'
+import { applyUpdate, installMode, onInstallChange, onUpdateReady, promptInstall, updateReady } from '../engine/pwa'
 import type { Problem } from '../game/math'
 import { accuracy, formatClock, formatMinute, stars, type MatchState, type Mistake } from '../game/rules'
 import { claimDaily, dayKey, divisionProgress, TROPHY_IDS, trophyCoins, type MatchSummary } from '../game/rewards'
@@ -101,6 +101,10 @@ export class Ui {
         <div class="title-wrap">
           <h1 class="logo"><span class="logo-math">Math</span><span class="logo-kick">letico</span></h1>
           <p class="tagline" data-t="title.tagline"></p>
+          <div class="update" hidden>
+            <span data-t="update.ready"></span>
+            <button class="btn btn-small btn-primary" data-nav data-act="update" data-t="update.reload"></button>
+          </div>
           <div class="wallet"></div>
           <div class="menu">
             <button class="btn btn-primary" data-nav data-act="toLevel" data-t="title.play"></button>
@@ -222,6 +226,7 @@ export class Ui {
     this.markLevel()
     this.renderInstall()
     onInstallChange(() => this.renderInstall())
+    onUpdateReady(() => this.renderUpdate())
   }
   private relabel(): void {
     this.root.querySelectorAll<HTMLElement>('[data-t]').forEach(el => (el.textContent = this.t(el.dataset.t!)))
@@ -368,6 +373,7 @@ export class Ui {
       case 'quit': this.actions.quit(); break
       case 'pause': this.actions.pause(); break
       case 'saveScore': this.saveScore(); break
+      case 'update': applyUpdate(); break
       case 'install': void promptInstall().then(ok => { this.justInstalled = ok; this.renderInstall() }); break
       case 'review': this.reviewing = !this.reviewing; if (this.pendingMatch) this.renderResults(this.pendingMatch, this.savedRank); this.navItems()[0]?.focus({ preventScroll: true }); break
       case 'retry': this.actions.restart(); break
@@ -661,6 +667,15 @@ export class Ui {
         <button class="btn" data-nav data-act="menu">${esc(this.t('results.menu'))}</button>
         <button class="btn btn-primary" data-nav data-act="retry">${esc(this.t('results.retry'))}</button>
       </div>`
+  }
+  /** Offer the new version on the main menu only, never in the middle of a match. */
+  private renderUpdate(): void {
+    const ready = updateReady()
+    this.q('.update').hidden = !ready
+    if (ready && this.screen === 'title') {
+      this.audio.play('ui')
+      this.q<HTMLElement>('[data-act="update"]').focus({ preventScroll: true })
+    }
   }
   private renderInstall(): void {
     const mode = installMode()

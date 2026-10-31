@@ -277,5 +277,7 @@
   "transfers.offer": "OFFER — accept it!",
   "transfers.needDivision": "league: {div}",
   "transfers.needForm": "form {n}+",
-  "transfers.done": "Welcome to {club}!"
+  "transfers.done": "Welcome to {club}!",
+  "update.ready": "A new version of the game is ready!",
+  "update.reload": "Update now"
 }

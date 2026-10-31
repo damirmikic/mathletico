@@ -8,6 +8,8 @@ export type InstallMode = 'prompt' | 'ios' | 'none'
 
 let deferred: InstallPrompt | null = null
 const listeners = new Set<() => void>()
+let updated = false
+const updateListeners = new Set<() => void>()
 
 export function isStandalone(): boolean {
   return matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
@@ -41,6 +43,17 @@ export function onInstallChange(fn: () => void): void {
   listeners.add(fn)
 }
 
+/** A new version has been downloaded and took over; reloading the page shows it. */
+export function updateReady(): boolean {
+  return updated
+}
+export function onUpdateReady(fn: () => void): void {
+  updateListeners.add(fn)
+}
+export function applyUpdate(): void {
+  location.reload()
+}
+
 export function setupPwa(): void {
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault()
@@ -52,8 +65,20 @@ export function setupPwa(): void {
     for (const fn of listeners) fn()
   })
   if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+    // The very first install also takes control of the page; only a replacement is an update.
+    const hadWorker = !!navigator.serviceWorker.controller
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadWorker || updated) return
+      updated = true
+      for (const fn of updateListeners) fn()
+    })
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(err => console.warn('Offline mode unavailable:', err))
+      navigator.serviceWorker.register('./sw.js').then(reg => {
+        // Installed apps can stay open in the background for days: look again whenever it comes back.
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) reg.update().catch(() => {})
+        })
+      }).catch(err => console.warn('Offline mode unavailable:', err))
     })
   }
 }
