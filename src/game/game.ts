@@ -165,9 +165,10 @@ export class Game {
       for (const m of Array.isArray(material) ? material : material ? [material] : []) m.needsUpdate = true
     })
   }
-  /** Dress both teams for the chosen kit and put the player's name and number on the star. */
-  setTeam(kit: KitId, number: number, name: string): void {
-    const { us, them } = matchKits(kit)
+  /** Dress both teams (the opponent's club kit, or our kit's rival) and put the player's name and number on the star. */
+  setTeam(kit: KitId, number: number, name: string, themKit: KitId = matchKits(kit).themId): void {
+    const us = KITS[kit]
+    const them = KITS[themKit]
     this.kits = { us, them }
     const numbers = squadNumbers(number)
     this.us.forEach((p, i) => p.paint(us, numbers[i]))

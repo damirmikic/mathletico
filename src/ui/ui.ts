@@ -3,14 +3,16 @@ import type { I18n } from '../engine/i18n'
 import type { Input } from '../engine/input'
 import { defaultSave, insertScore, type Level, type SaveData, type SaveStore } from '../engine/save'
 import type { Banner, Choice, Context, Hint } from '../game/game'
-import { KIT_IDS, KITS, isKit, matchKits } from '../game/kits'
+import { KIT_IDS, KITS, isKit } from '../game/kits'
 import { installMode, onInstallChange, promptInstall } from '../engine/pwa'
 import type { Problem } from '../game/math'
 import { accuracy, formatClock, formatMinute, stars, type MatchState, type Mistake } from '../game/rules'
 import { claimDaily, dayKey, divisionProgress, TROPHY_IDS, trophyCoins, type MatchSummary } from '../game/rewards'
 import { BALL_IDS, BALLS, KIT_PRICES, owns, POWER_IDS, price, type Item, type PowerId } from '../game/shop'
 import { CONFIG } from '../game/config'
-export type Screen = 'boot' | 'title' | 'team' | 'level' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results' | 'shop' | 'career'
+import { canJoin, CLUB_IDS, CLUB_NEEDS, CLUB_PAY, CLUBS, form, isClub, SIGNING_BONUS, type ClubId } from '../game/clubs'
+import type { Article } from '../game/news'
+export type Screen = 'boot' | 'title' | 'team' | 'level' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results' | 'shop' | 'career' | 'news' | 'transfers'
 type ShopTab = 'kit' | 'ball' | 'power'
 export type UiActions = {
   play(level: Level): void
@@ -26,6 +28,8 @@ export type UiActions = {
   buy(item: Item): boolean
   /** Use one power-up from the stock; false when none are left. */
   power(id: PowerId): boolean
+  /** Move the star to another club; false when that club does not want him yet. */
+  transfer(id: ClubId): boolean
 }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const LEVELS: Level[] = ['easy', 'medium', 'hard']
@@ -66,6 +70,8 @@ export class Ui {
   private summary: MatchSummary | null = null
   /** Power-ups already used on the current problem. */
   private used = new Set<PowerId>()
+  private opponent: ClubId = 'sabirak'
+  private newsReturn: Screen = 'title'
   constructor(
     private readonly i18n: I18n,
     private readonly save: SaveStore,
@@ -103,6 +109,8 @@ export class Ui {
               <button class="btn" data-nav data-act="team" data-t="title.team"></button>
               <button class="btn" data-nav data-act="shop" data-t="title.shop"></button>
               <button class="btn" data-nav data-act="career" data-t="title.career"></button>
+              <button class="btn btn-news" data-nav data-act="news"><span data-t="title.news"></span><i class="badge"></i></button>
+              <button class="btn" data-nav data-act="transfers" data-t="title.transfers"></button>
               <button class="btn" data-nav data-act="leaderboard" data-t="title.leaderboard"></button>
             </div>
             <button class="btn btn-small" data-nav data-act="settings" data-t="title.settings"></button>
@@ -153,7 +161,7 @@ export class Ui {
         <div class="hud-top">
           <div class="hud-points"><small data-t="hud.points"></small><b class="pts">0</b><span class="streak"></span><span class="hud-coins">${ICON.coin}<b>0</b></span></div>
           <div class="scoreboard">
-            <span class="team us" data-t="team.us"></span>
+            <span class="team us"></span>
             <b class="goals us">0</b><i>:</i><b class="goals them">0</b>
             <span class="team them"></span>
             <span class="minute">0'</span>
@@ -199,6 +207,8 @@ export class Ui {
       <section class="screen results" data-screen="results"><div class="modal wide results-body"></div></section>
       <section class="screen shop" data-screen="shop"><div class="modal wide shop-body"></div></section>
       <section class="screen career" data-screen="career"><div class="modal wide career-body"></div></section>
+      <section class="screen news" data-screen="news"><div class="modal wide paper"></div></section>
+      <section class="screen transfers" data-screen="transfers"><div class="modal wide transfers-body"></div></section>
       <div class="toast"></div>`
     this.root.querySelectorAll<HTMLElement>('[data-screen]').forEach(el => this.screens.set(el.dataset.screen as Screen, el))
     this.root.addEventListener('click', e => this.onClick(e))
@@ -221,6 +231,8 @@ export class Ui {
     this.renderWallet()
     if (this.screen === 'shop') this.renderShop()
     if (this.screen === 'career') this.renderCareer()
+    if (this.screen === 'news') this.renderNews()
+    if (this.screen === 'transfers') this.renderTransfers()
     if (this.screen === 'results' && this.pendingMatch) this.renderResults(this.pendingMatch)
     if (this.choices.length) this.showChoices(this.choices)
     this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
@@ -237,6 +249,8 @@ export class Ui {
     if (screen === 'title') this.renderWallet()
     if (screen === 'shop') this.renderShop()
     if (screen === 'career') this.renderCareer()
+    if (screen === 'news') this.renderNews()
+    if (screen === 'transfers') this.renderTransfers()
     if (screen === 'settings') this.renderSettings()
     if (screen === 'team') {
       this.q<HTMLInputElement>('.team-name').value = this.save.data.playerName
@@ -302,6 +316,17 @@ export class Ui {
       this.shopItem(el.dataset.item)
       return
     }
+    if (el.dataset.club && isClub(el.dataset.club)) {
+      const club = el.dataset.club
+      if (this.actions.transfer(club)) {
+        this.audio.play('goal')
+        this.toast(this.t('transfers.done', { club: CLUBS[club].name }))
+      } else this.audio.play('wrong')
+      this.renderTransfers()
+      this.renderWallet()
+      this.root.querySelector<HTMLElement>(`[data-club="${club}"]`)?.focus({ preventScroll: true })
+      return
+    }
     if (el.dataset.power) {
       this.usePower(el.dataset.power as PowerId)
       return
@@ -334,6 +359,8 @@ export class Ui {
       case 'leaderboard': this.show('leaderboard'); break
       case 'shop': this.openShop(this.shopTab, this.screen === 'results' ? 'results' : 'title'); break
       case 'career': this.show('career'); break
+      case 'news': this.newsReturn = this.screen === 'results' ? 'results' : 'title'; this.show('news'); break
+      case 'transfers': this.show('transfers'); break
       case 'daily': this.claimDaily(); break
       case 'settings': this.settingsReturn = this.screen === 'pause' ? 'pause' : 'title'; this.show('settings'); break
       case 'resume': this.actions.resume(); break
@@ -350,7 +377,8 @@ export class Ui {
   private back(): void {
     if (this.screen === 'settings') this.show(this.settingsReturn)
     else if (this.screen === 'pause') this.actions.resume()
-    else if (this.screen === 'level' || this.screen === 'leaderboard' || this.screen === 'career') this.show('title')
+    else if (this.screen === 'level' || this.screen === 'leaderboard' || this.screen === 'career' || this.screen === 'transfers') this.show('title')
+    else if (this.screen === 'news') this.show(this.newsReturn)
     else if (this.screen === 'shop') this.show(this.shopReturn)
     else if (this.screen === 'team') this.show(this.teamReturn)
   }
@@ -424,7 +452,14 @@ export class Ui {
     return [...el.querySelectorAll<HTMLElement>('[data-nav]')].filter(b => b.offsetParent !== null && !(b as HTMLButtonElement).disabled)
   }
   private opponentName(): string {
-    return this.t(`kit.${matchKits(this.save.data.kit).themId}`)
+    return CLUBS[this.opponent].short
+  }
+  private clubName(): string {
+    return CLUBS[this.save.data.club].short
+  }
+  setOpponent(id: ClubId): void {
+    this.opponent = id
+    this.renderTeam()
   }
   updateHud(m: MatchState, timerFraction: number, timeLeft: number): void {
     this.q('.pts').textContent = String(m.points)
@@ -610,7 +645,8 @@ export class Ui {
       <div class="result-head ${m.outcome}"><h2>${esc(head)}</h2>
         <div class="stars">${[0, 1, 2].map(i => `<span class="${i < s ? 'on' : ''}">★</span>`).join('')}</div>
       </div>
-      <div class="final-score"><span>${esc(this.t('team.us'))}</span><b>${m.us} : ${m.them}</b><span>${esc(this.opponentName())}</span></div>
+      <div class="final-score"><span>${esc(this.clubName())}</span><b>${m.us} : ${m.them}</b><span>${esc(this.opponentName())}</span></div>
+      ${this.reviewing ? '' : this.renderHeadline()}
       ${this.reviewing ? this.renderReview(m.mistakes) : `<div class="results-cols"><div><table class="stats">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}
         <tr class="total"><td>${esc(this.t('results.total'))}</td><td>${m.points}</td></tr></table></div>
       ${this.renderRewards()}</div>
@@ -655,6 +691,8 @@ export class Ui {
     })
     this.q('.vs').textContent = this.t('team.vs', { team: this.opponentName() })
     this.q('.scoreboard .team.them').textContent = this.opponentName()
+    this.q('.scoreboard .team.us').textContent = this.clubName()
+    this.q('.team .sub').textContent = this.t('team.subtitle', { club: CLUBS[d.club].name })
   }
   private renderReview(mistakes: Mistake[]): string {
     if (mistakes.length === 0) return `<p class="note ok review-empty">${esc(this.t('results.perfect'))}</p>`
@@ -693,6 +731,10 @@ export class Ui {
     const d = this.save.data
     const { division } = divisionProgress(d.league)
     this.q('.wallet').innerHTML = `${this.coinTag(d.coins)}<span class="div-chip div-${division}">${esc(this.t(`division.${division}`))} · ${d.league}</span>`
+    const unread = this.unread()
+    const badge = this.q('.btn-news .badge')
+    badge.textContent = unread ? String(unread) : ''
+    badge.hidden = !unread
     const daily = claimDaily(d.dailyDay, d.dailyStreak, dayKey(new Date()))
     const btn = this.q('.btn-daily')
     btn.hidden = !daily
@@ -804,6 +846,69 @@ export class Ui {
       <h3 class="review-title">${esc(this.t('career.trophies', { n: d.trophies.length, total: TROPHY_IDS.length }))}</h3>
       <ul class="trophies">${TROPHY_IDS.map(id => `<li class="${d.trophies.includes(id) ? 'is-won' : ''}"><span class="cup">🏆</span>
         <span><b>${esc(this.t(`trophy.${id}`))}</b><small>${esc(this.t(`trophy.${id}.desc`))}</small></span>${this.coinTag(trophyCoins(id))}</li>`).join('')}</ul>
+      <div class="row"><button class="btn" data-nav data-act="back">${esc(this.t('back'))}</button></div>`
+  }
+  /** Article text with its variables; '@key' variables are themselves translated. */
+  private articleText(a: Article, part: 'title' | 'body'): string {
+    const vars = Object.fromEntries(Object.entries(a.vars).map(([k, v]) => [k, typeof v === 'string' && v.startsWith('@') ? this.t(v.slice(1)) : v]))
+    return this.t(`news.${a.kind}.${a.variant}.${part}`, vars)
+  }
+  private unread(): number {
+    return this.save.data.news.filter(a => a.at > this.save.data.newsRead).length
+  }
+  private renderHeadline(): string {
+    const lead = this.summary && this.summary.reward.lines.length ? this.save.data.news[0] : undefined
+    if (!lead) return ''
+    return `<button class="headline" data-nav data-act="news"><small>${esc(this.t('news.paper'))}</small><b>${esc(this.articleText(lead, 'title'))}</b><span>${esc(this.t('news.read'))} →</span></button>`
+  }
+  private renderNews(): void {
+    const d = this.save.data
+    const read = d.newsRead
+    const date = (at: number) => new Date(at).toLocaleDateString(this.i18n.locale === 'sr' ? 'sr-Latn-RS' : 'en-GB', { day: 'numeric', month: 'long' })
+    const items = d.news.map((a, i) => `<article class="story ${i === 0 ? 'lead' : ''} ${a.at > read ? 'is-new' : ''} k-${a.kind.split('.')[0]}">
+        <small>${esc(date(a.at))}${a.at > read ? ` · <em>${esc(this.t('news.new'))}</em>` : ''}</small>
+        <h3>${esc(this.articleText(a, 'title'))}</h3>
+        <p>${esc(this.articleText(a, 'body'))}</p>
+      </article>`).join('')
+    this.q('.paper').innerHTML = `
+      <header class="masthead"><h2>${esc(this.t('news.paper'))}</h2><small>${esc(this.t('news.motto'))}</small></header>
+      ${d.news.length ? `<div class="stories">${items}</div>` : `<p class="note">${esc(this.t('news.empty'))}</p>`}
+      <div class="row"><button class="btn" data-nav data-act="back">${esc(this.t('back'))}</button></div>`
+    // Opening the paper marks everything as read (the "new" tags stay until it is closed).
+    if (this.unread() > 0) this.actions.settings({ newsRead: Date.now() })
+    this.renderWallet()
+  }
+  private renderTransfers(): void {
+    const d = this.save.data
+    const div = divisionProgress(d.league).division
+    const f = form(d.ratings)
+    const stars = (tier: number) => '★'.repeat(tier + 1)
+    const cards = CLUB_IDS.map(id => {
+      const c = CLUBS[id]
+      const k = KITS[c.kit]
+      const need = CLUB_NEEDS[c.tier]
+      const here = id === d.club
+      const ok = canJoin(id, div, d.ratings)
+      const offer = ok && !here && d.offered.includes(id)
+      const bonus = d.joinedClubs.includes(id) ? 0 : SIGNING_BONUS[c.tier]
+      const needs = [need.division > 0 ? this.t('transfers.needDivision', { div: this.t(`division.${need.division}`) }) : '', need.form > 0 ? this.t('transfers.needForm', { n: need.form }) : ''].filter(Boolean).join(' · ')
+      return `<button class="club ${here ? 'is-here' : ''} ${ok ? '' : 'is-locked'} ${offer ? 'is-offer' : ''}" data-nav ${here ? 'disabled' : ''} data-club="${id}">
+        <span class="crest" style="--k:${k.shirt};--t:${k.trim}">${esc(c.short.slice(0, 1))}</span>
+        <span class="club-text"><b>${esc(c.name)}</b><small class="lv-stars">${stars(c.tier)}</small>
+          <small>${esc(this.t('transfers.pay', { n: `×${CLUB_PAY[c.tier]}` }))}${bonus ? ` · ${esc(this.t('transfers.bonus'))} ${this.coinTag(bonus)}` : ''}</small>
+          ${here ? `<em>${esc(this.t('transfers.current'))}</em>` : ok ? `<em>${esc(this.t(offer ? 'transfers.offer' : 'transfers.join'))}</em>` : `<small class="need">${ICON.lock} ${esc(needs)}</small>`}
+        </span>
+      </button>`
+    }).join('')
+    this.q('.transfers-body').innerHTML = `
+      <h2>${esc(this.t('transfers.title'))}</h2>
+      <p class="sub">${esc(this.t('transfers.subtitle'))}</p>
+      <div class="career-stats transfer-stats">
+        <span><b>${esc(CLUBS[d.club].short)}</b><small>${esc(this.t('transfers.club'))}</small></span>
+        <span><b>${esc(this.t(`division.${div}`))}</b><small>${esc(this.t('career.division'))}</small></span>
+        <span><b>${f ? f.toFixed(1) : '—'}</b><small>${esc(this.t('transfers.form', { n: d.ratings.length }))}</small></span>
+      </div>
+      <div class="clubs">${cards}</div>
       <div class="row"><button class="btn" data-nav data-act="back">${esc(this.t('back'))}</button></div>`
   }
   private renderRewards(): string {

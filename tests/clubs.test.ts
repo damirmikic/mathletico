@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { canJoin, CLUB_IDS, CLUBS, form, kitsClash, matchRating, newOffers, opponentKit, pickOpponent, pushRating, FORM_MATCHES } from '../src/game/clubs'
+import { KIT_IDS } from '../src/game/kits'
+import { rng } from '../src/game/math'
+import { createMatch, finish, type MatchState } from '../src/game/rules'
+import { matchNews, publish, reportKind, MAX_ARTICLES, VARIANTS, ARTICLE_KINDS } from '../src/game/news'
+import { parseSave } from '../src/engine/save'
+import en from '../src/i18n/en.json'
+import sr from '../src/i18n/sr.json'
+const played = (patch: Partial<MatchState>) => finish({ ...createMatch('easy'), ...patch })
+describe('clubs and transfers', () => {
+  it('rates matches between 1 and 10 and rewards good games', () => {
+    const great = matchRating(played({ us: 3, them: 0, answered: 10, correct: 10 }))
+    const poor = matchRating(played({ us: 0, them: 3, answered: 10, correct: 3 }))
+    expect(great).toBeGreaterThan(8)
+    expect(poor).toBeLessThan(5)
+    for (const r of [great, poor]) expect(r * 2).toBe(Math.round(r * 2))
+  })
+  it('needs a few matches before form counts, and keeps only the latest', () => {
+    expect(form([9, 9])).toBe(0)
+    expect(form([6, 7, 8])).toBe(7)
+    let ratings: number[] = []
+    for (let i = 0; i < 9; i += 1) ratings = pushRating(ratings, i + 1)
+    expect(ratings).toHaveLength(FORM_MATCHES)
+    expect(ratings.at(-1)).toBe(9)
+  })
+  it('lets the star join bigger clubs only with the league and form they ask for', () => {
+    expect(canJoin('sabirak', 0, [])).toBe(true)
+    expect(canJoin('ostatak', 0, [8, 8, 8])).toBe(false)
+    expect(canJoin('ostatak', 1, [5, 5, 5])).toBe(false)
+    expect(canJoin('ostatak', 1, [6, 6, 6])).toBe(true)
+    expect(canJoin('geometrija', 4, [8, 8, 8])).toBe(true)
+    expect(newOffers('mathletico', [], 1, [7, 7, 7]).sort()).toEqual(['delilac', 'ostatak'])
+    expect(newOffers('mathletico', ['ostatak'], 1, [7, 7, 7])).toEqual(['delilac'])
+  })
+  it('picks a different club as opponent, and kits that do not clash', () => {
+    const r = rng(4)
+    for (const own of CLUB_IDS) {
+      for (let i = 0; i < 20; i += 1) expect(pickOpponent(own, CLUBS[own].tier, r)).not.toBe(own)
+    }
+    for (const ours of KIT_IDS) {
+      for (const club of CLUB_IDS) {
+        const kit = opponentKit(ours, club)
+        expect(kit).not.toBe(ours)
+        expect(kitsClash(ours, kit)).toBe(false)
+      }
+    }
+  })
+})
+describe('newspaper', () => {
+  const summary = { reward: { lines: [], coins: 0, league: 3 }, trophies: ['hatTrick' as const], trophyCoins: 50, divisionBefore: 0, divisionAfter: 1 }
+  it('leads with the match report, then promotion, trophies and offers', () => {
+    const m = played({ us: 3, them: 1, answered: 10, correct: 9 })
+    const news = matchNews(m, { player: 'Luka', club: 'Mathletico', opponent: 'Real Razlomak', rating: 8, summary, offers: ['Dinamo Delilac'] }, rng(1), 5)
+    expect(news.map(a => a.kind)).toEqual(['report.hatTrick', 'promotion', 'trophy', 'offer'])
+    expect(news[2].vars.trophy).toBe('@trophy.hatTrick')
+    expect(reportKind(played({ us: 0, them: 4 }))).toBe('report.bigLoss')
+    expect(reportKind(played({ us: 1, them: 1 }))).toBe('report.draw')
+  })
+  it('keeps a bounded paper, newest first, that survives a save round trip', () => {
+    const m = played({ us: 1 })
+    let paper = publish([], [])
+    for (let i = 0; i < 40; i += 1) paper = publish(paper, matchNews(m, { player: 'A', club: 'B', opponent: 'C', rating: 6, summary: { ...summary, trophies: [], divisionAfter: 0 }, offers: [] }, rng(i), i))
+    expect(paper).toHaveLength(MAX_ARTICLES)
+    expect(paper[0].at).toBe(39)
+    const d = parseSave(JSON.stringify({ version: 1, news: [...paper, { kind: 'bogus' }], club: 'nope', ratings: [7, 99, 'x'] }))
+    expect(d.news).toEqual(paper)
+    expect(d.club).toBe('mathletico')
+    expect(d.ratings).toEqual([7])
+  })
+  it('has a title and body for every article template in both languages', () => {
+    for (const kind of ARTICLE_KINDS) {
+      for (let v = 0; v < VARIANTS[kind]; v += 1) {
+        for (const part of ['title', 'body']) {
+          expect(sr).toHaveProperty([`news.${kind}.${v}.${part}`])
+          expect(en).toHaveProperty([`news.${kind}.${v}.${part}`])
+        }
+      }
+    }
+  })
+})

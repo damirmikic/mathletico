@@ -1,6 +1,8 @@
 import { clampNumber, isKit, type KitId } from '../game/kits'
 import { isTrophy, type Record3, type TrophyId } from '../game/rewards'
 import { FREE_KITS, isBall, MAX_POWER, type BallId, type PowerId } from '../game/shop'
+import { FORM_MATCHES, isClub, type ClubId } from '../game/clubs'
+import { ARTICLE_KINDS, MAX_ARTICLES, VARIANTS, type Article } from '../game/news'
 /**
  * Versioned local save. Everything the player keeps between sessions lives in one JSON record so
  * it is easy to migrate. Corrupt or foreign data falls back to defaults instead of crashing.
@@ -41,6 +43,15 @@ export type SaveData = {
   /** Last day (YYYY-MM-DD) the daily reward was claimed, and how many days in a row. */
   dailyDay: string
   dailyStreak: number
+  /** The club the star plays for, clubs he has played for (signing bonus is paid once) and offers already reported. */
+  club: ClubId
+  joinedClubs: ClubId[]
+  offered: ClubId[]
+  /** Latest match ratings (newest last), for form. */
+  ratings: number[]
+  /** The sports paper, newest first, and when it was last opened (ms). */
+  news: Article[]
+  newsRead: number
 }
 export const SAVE_KEY = 'mathletico.save'
 /** Saves from before the rename; read once if no new save exists. */
@@ -73,6 +84,12 @@ export function defaultSave(): SaveData {
     powers: { fifty: 1, time: 1 },
     dailyDay: '',
     dailyStreak: 0,
+    club: 'mathletico',
+    joinedClubs: ['mathletico'],
+    offered: [],
+    ratings: [],
+    news: [],
+    newsRead: 0,
   }
 }
 const clamp01 = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback)
@@ -100,6 +117,7 @@ export function parseSave(raw: string | null): SaveData {
   // Saves from before the shop keep their chosen kit even if it is now a paid one.
   const ownedKits = [...new Set([...FREE_KITS, ...list(data.ownedKits, isKit), kit])]
   const ownedBalls = [...new Set(['classic' as const, ...list(data.ownedBalls, isBall)])]
+  const club = isClub(data.club) ? data.club : base.club
   const ball = isBall(data.ball) && ownedBalls.includes(data.ball) ? data.ball : base.ball
   return {
     version: 1,
@@ -130,7 +148,19 @@ export function parseSave(raw: string | null): SaveData {
     powers: { fifty: whole(powers.fifty, base.powers.fifty, MAX_POWER), time: whole(powers.time, base.powers.time, MAX_POWER) },
     dailyDay: typeof data.dailyDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.dailyDay) ? data.dailyDay : '',
     dailyStreak: whole(data.dailyStreak, 0, 99),
+    club,
+    joinedClubs: [...new Set(['mathletico' as const, club, ...list(data.joinedClubs, isClub)])],
+    offered: list(data.offered, isClub),
+    ratings: (Array.isArray(data.ratings) ? data.ratings : []).filter((r): r is number => typeof r === 'number' && r >= 1 && r <= 10).slice(-FORM_MATCHES),
+    news: (Array.isArray(data.news) ? data.news : []).filter(isArticle).slice(0, MAX_ARTICLES),
+    newsRead: whole(data.newsRead, 0, Number.MAX_SAFE_INTEGER),
   }
+}
+function isArticle(v: unknown): v is Article {
+  if (!v || typeof v !== 'object') return false
+  const a = v as Article
+  return ARTICLE_KINDS.includes(a.kind) && Number.isInteger(a.variant) && a.variant >= 0 && a.variant < VARIANTS[a.kind] && Number.isFinite(a.at)
+    && !!a.vars && typeof a.vars === 'object' && Object.values(a.vars).every(x => typeof x === 'string' || typeof x === 'number')
 }
 /** Insert a match into a bounded, deterministically ordered leaderboard (more points, then earlier). */
 export function insertScore(board: ScoreEntry[], entry: ScoreEntry): { board: ScoreEntry[]; rank: number } {

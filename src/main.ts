@@ -7,9 +7,11 @@ import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
 import { LEGACY_SAVE_KEY, SAVE_KEY, SaveStore, type Level, type SaveData } from './engine/save'
 import type { Game } from './game/game'
-import { matchKits } from './game/kits'
+import { KITS } from './game/kits'
 import { CONFIG } from './game/config'
-import { settleMatch } from './game/rewards'
+import { division, settleMatch } from './game/rewards'
+import { canJoin, CLUB_PAY, CLUBS, matchRating, newOffers, opponentKit, pickOpponent, pushRating, SIGNING_BONUS } from './game/clubs'
+import { article, matchNews, publish } from './game/news'
 import { buy } from './game/shop'
 import { setupPwa } from './engine/pwa'
 import { Ui } from './ui/ui'
@@ -24,19 +26,23 @@ async function boot(): Promise<void> {
   let game: Game | undefined
   let lastLevel: Level = save.data.level
   let resultsTimer = 0
+  /** Today's opponent; a new one is drawn for every match. */
+  let opponent = pickOpponent(save.data.club, division(save.data.league), Math.random)
   const applySettings = (d: SaveData) => {
     audio.setVolumes(d.musicVolume, d.sfxVolume, d.muted)
     if (game) game.reducedMotion = d.reducedMotion
   }
   /** Team colours drive the 3D kits, the crowd and the HUD labels. */
   const applyTeam = (d: SaveData) => {
-    const { us, them } = matchKits(d.kit)
+    const themKit = opponentKit(d.kit, opponent)
+    const [us, them] = [KITS[d.kit], KITS[themKit]]
     const root = document.documentElement.style
     root.setProperty('--us', us.shirt)
     root.setProperty('--us-ink', us.ink)
     root.setProperty('--them', them.shirt)
     root.setProperty('--them-ink', them.ink)
-    game?.setTeam(d.kit, d.shirtNumber, d.playerName)
+    game?.setTeam(d.kit, d.shirtNumber, d.playerName, themKit)
+    ui.setOpponent(opponent)
   }
   const startMatch = (level: Level) => {
     if (!game) return
@@ -44,6 +50,8 @@ async function boot(): Promise<void> {
     audio.unlock()
     audio.startMusic()
     window.clearTimeout(resultsTimer)
+    opponent = pickOpponent(save.data.club, division(save.data.league), Math.random)
+    applyTeam(save.data)
     game.start(level, save.data.relaxed, !save.data.tutorialDone)
     ui.show('hud')
     loop.resetAccumulator()
@@ -79,6 +87,24 @@ async function boot(): Promise<void> {
       if (patch.relaxed !== undefined && game) game.relaxed = save.data.relaxed
       if (patch.ball !== undefined) game?.setBall(save.data.ball)
     },
+    transfer: id => {
+      const d = save.data
+      if (id === d.club || !canJoin(id, division(d.league), d.ratings)) return false
+      const club = CLUBS[id]
+      const first = !d.joinedClubs.includes(id)
+      const bonus = first ? SIGNING_BONUS[club.tier] : 0
+      save.update({
+        club: id,
+        kit: club.kit,
+        ownedKits: d.ownedKits.includes(club.kit) ? d.ownedKits : [...d.ownedKits, club.kit],
+        joinedClubs: first ? [...d.joinedClubs, id] : d.joinedClubs,
+        coins: d.coins + bonus,
+        news: publish(d.news, [article('transfer', { player: d.playerName, from: CLUBS[d.club].name, to: club.name, bonus }, Math.random, Date.now())]),
+      })
+      if (opponent === id) opponent = pickOpponent(id, division(d.league), Math.random)
+      applyTeam(save.data)
+      return true
+    },
     buy: item => {
       const wallet = buy(save.data, item)
       if (!wallet) return false
@@ -97,6 +123,8 @@ async function boot(): Promise<void> {
     answer: value => game?.submit(value),
   })
   ui.show('boot')
+  // A fresh career starts with one story, so the paper is there from the first visit.
+  if (save.data.news.length === 0) save.update({ news: [article('welcome', { player: save.data.playerName, club: CLUBS[save.data.club].name }, Math.random, Date.now())] })
   applySettings(save.data)
   applyTeam(save.data)
   // Boot: the UI above is already on screen; three.js and the game load as a separate chunk
@@ -129,8 +157,18 @@ async function boot(): Promise<void> {
     offsideLine: on => ui.offsideLine(on),
     end: match => {
       // Pay out at the final whistle, so leaving during the replay still keeps the reward.
-      const { career, summary } = settleMatch(save.data, match)
-      save.update(career)
+      const d = save.data
+      const { career, summary } = settleMatch(d, match, CONFIG, CLUB_PAY[CLUBS[d.club].tier])
+      if (summary.reward.lines.length === 0) {
+        save.update(career)
+      } else {
+        // The paper rates the star, and clubs that now want him make an offer.
+        const rating = matchRating(match)
+        const ratings = pushRating(d.ratings, rating)
+        const offers = newOffers(d.club, d.offered, division(career.league), ratings)
+        const news = matchNews(match, { player: d.playerName, club: CLUBS[d.club].name, opponent: CLUBS[opponent].name, rating, summary, offers: offers.map(id => CLUBS[id].name) }, Math.random, Date.now())
+        save.update({ ...career, ratings, offered: [...d.offered, ...offers], news: publish(d.news, news) })
+      }
       // Let the final whistle play out, but only if the player is still watching that match.
       window.clearTimeout(resultsTimer)
       resultsTimer = window.setTimeout(() => {

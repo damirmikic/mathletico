@@ -9,6 +9,11 @@ You are the star of Mathletico FC: pick your name, shirt number and team colours
   coins on the pitch with a correct pass, from trophies and from the daily reward.
 - **League:** 3 points for a win and 1 for a draw, with promotion through five divisions (Career screen).
 - **Shop:** kits, ball designs and power-ups (50:50, extra time) bought with coins.
+- **Newspaper:** after every match "Sportski zbir" prints a match report with the star's rating (1–10),
+  plus stories about trophies, promotions, offers and transfers (News screen, unread badge).
+- **Transfers:** nine invented clubs in five tiers. Bigger clubs want a higher league and good form (average
+  rating of the last 5 matches); joining one gives its kit, a one-off signing bonus and higher pay per match.
+  Opponents are drawn from clubs around your level.
 Built with three.js + TypeScript + Vite. All visuals and audio are procedural — no model,
 texture or sound files.
 
@@ -49,6 +54,8 @@ Icons are rendered from `assets/icon.svg` with `pnpm icons`.
 | `src/game/tactics.ts` | Pure attack planning: positions, pass options, shot range, offside |
 | `src/game/rewards.ts` | Pure career rules: match coins, league divisions, trophies, daily reward |
 | `src/game/shop.ts` | Shop catalogue (kits, balls, power-ups) and purchase logic |
+| `src/game/clubs.ts` | Clubs, opponents, kit clash rule, match rating, form and transfer requirements |
+| `src/game/news.ts` | Newspaper articles as language-neutral data (rendered through i18n) |
 | `src/game/game.ts` | Match orchestration: scripted pass/shot/defence sequences, camera |
 | `src/game/pitch.ts`, `players.ts`, `fx.ts` | Procedural stadium, footballers, ball, confetti |
 | `src/game/config.ts`, `tuning.ts` | All gameplay numbers; tuning guard marks modified runs unranked |

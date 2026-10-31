@@ -8,7 +8,8 @@ export type Record3 = { w: number; d: number; l: number }
 export type RewardLine = { key: string; coins: number; n?: number }
 export type Reward = { lines: RewardLine[]; coins: number; league: number }
 
-export function matchReward(m: MatchState, rules = CONFIG): Reward {
+/** `pay` is the club's multiplier (bigger clubs pay more). */
+export function matchReward(m: MatchState, rules = CONFIG, pay = 1): Reward {
   if (m.phase !== 'over' || m.unranked) return { lines: [], coins: 0, league: 0 }
   const r = rules.rewards
   const lines: RewardLine[] = [{ key: `result.${m.outcome}`, coins: m.outcome === 'win' ? r.win : m.outcome === 'draw' ? r.draw : r.loss }]
@@ -21,6 +22,7 @@ export function matchReward(m: MatchState, rules = CONFIG): Reward {
   const subtotal = lines.reduce((sum, l) => sum + l.coins, 0)
   const factor = m.level === 'hard' ? r.hard : m.level === 'medium' ? r.medium : 1
   if (factor > 1) lines.push({ key: `level.${m.level}`, coins: Math.round(subtotal * (factor - 1)) })
+  if (pay > 1) lines.push({ key: 'club', coins: Math.round(subtotal * factor * (pay - 1)) })
   const league = m.outcome === 'win' ? r.leagueWin : m.outcome === 'draw' ? r.leagueDraw : 0
   return { lines, coins: lines.reduce((sum, l) => sum + l.coins, 0), league }
 }
@@ -75,8 +77,8 @@ export type MatchSummary = {
   divisionAfter: number
 }
 /** Fold a finished match into the career: coins, league points, record and trophies. */
-export function settleMatch(c: CareerState, m: MatchState, rules = CONFIG): { career: CareerState; summary: MatchSummary } {
-  const reward = matchReward(m, rules)
+export function settleMatch(c: CareerState, m: MatchState, rules = CONFIG, pay = 1): { career: CareerState; summary: MatchSummary } {
+  const reward = matchReward(m, rules, pay)
   const key = m.outcome === 'win' ? 'w' : m.outcome === 'draw' ? 'd' : 'l'
   const record = reward.lines.length > 0 ? { ...c.record, [key]: c.record[key] + 1 } : c.record
   const league = c.league + reward.league
