@@ -15,6 +15,12 @@ import { article, matchNews, publish } from './game/news'
 import { buy } from './game/shop'
 import { setupPwa } from './engine/pwa'
 import { Ui } from './ui/ui'
+
+import { playKockaIntro } from './studio/kockaStudio'
+
+// Kocka Studio intro plays over the page while the title screen loads beneath it.
+void playKockaIntro()
+
 setupPwa()
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!
