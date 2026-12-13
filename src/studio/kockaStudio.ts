@@ -84,10 +84,11 @@ export function playKockaIntro(opts: KockaIntroOptions = {}): Promise<void> {
     const finish = (): void => {
       if (finished) return;
       finished = true;
-      window.removeEventListener('keydown', onKey, true);
       overlay.removeEventListener('pointerdown', onPointer);
       overlay.classList.add('kocka-leaving');
       setTimeout(() => {
+        // Only now, so a held skip key's auto-repeat cannot reach the game during the fade.
+        window.removeEventListener('keydown', onKey, true);
         teardown();
         overlay.remove();
       }, FADE_MS + 100);
@@ -95,6 +96,8 @@ export function playKockaIntro(opts: KockaIntroOptions = {}): Promise<void> {
     };
     // Captured and stopped, so a skip key cannot also press a button underneath.
     const onKey = (e: KeyboardEvent): void => {
+      // Once skipped, only the held key's repeats are swallowed; a fresh press passes through.
+      if (finished && !e.repeat) return;
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) finish();
