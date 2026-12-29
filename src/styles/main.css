@@ -108,7 +108,7 @@ h1, h2, h3 { margin: 0; font-family: var(--display); }
 .scoreboard .goals { font-size: 30px; min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
 .scoreboard i { font-style: normal; font-size: 24px; color: var(--muted); }
 .scoreboard .minute { margin-left: 6px; padding: 4px 10px; border-radius: 8px; background: var(--lime); color: var(--ink); font-size: 16px; min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
-.hint { position: absolute; top: calc(84px + var(--safe-t)); left: 50%; transform: translateX(-50%) translateY(-6px); max-width: min(92vw, 640px); padding: 10px 18px; border-radius: 12px; background: rgba(255, 209, 102, 0.95); color: var(--ink); font-weight: 700; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
+.hint { position: absolute; top: calc(84px + var(--safe-t)); left: 50%; transform: translateX(-50%) translateY(-6px); width: max-content; max-width: min(92vw, 640px); padding: 10px 18px; border-radius: 12px; background: rgba(255, 209, 102, 0.95); color: var(--ink); font-weight: 700; text-align: center; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
 .hint.is-on { opacity: 1; transform: translateX(-50%) translateY(0); }
 .banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; opacity: 0; transform: scale(0.8); transition: opacity 0.2s, transform 0.25s cubic-bezier(.2,1.6,.4,1); }
 .banner.is-on { opacity: 1; transform: scale(1); }
@@ -350,6 +350,13 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
 .hud-coins b { font-size: 16px !important; }
 .dock-warn { display: none; margin: 0 auto 10px; max-width: min(92vw, 560px); padding: 5px 14px; border-radius: 10px; background: rgba(255,210,63,0.95); color: var(--ink); font-weight: 700; font-size: 14px; }
 .dock-warn.is-on { display: table; }
+/* Landscape phones: no room for both lines above the cards, and the offside note matters more. */
+@media (max-height: 520px) {
+  .dock-title:has(+ .dock-warn.is-on) { display: none; }
+  /* Three passes and a shot fit on one row. */
+  .cards { gap: 8px; }
+  .card { padding: 8px; gap: 6px; }
+}
 .card-coin { position: absolute; top: -12px; right: -8px; width: 30px; height: 30px; animation: pop 0.5s ease; }
 .card-coin svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)); }
 .popup.coin { color: var(--gold); text-shadow: 0 3px 0 #5a3a00, 0 0 12px rgba(0,0,0,0.6); }

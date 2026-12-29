@@ -4,6 +4,17 @@ export type Vec3 = { x: number; y: number; z: number }
 export type Lens = { tanX: number; tanY: number }
 /** Allowed area in screen units: -1..1, left to right and bottom to top. */
 export type SafeArea = { left: number; right: number; bottom: number; top: number }
+export type Margins = { top: number; hint: number; bottom: number; side: number }
+/** Landscape screens up to this height (CSS px) use the compact layout. */
+const SHORT = 520
+
+/** The part of a `w` x `h` screen that the HUD and the cards leave free, or null when that is too little to use. */
+export function safeArea(w: number, h: number, hint: boolean, frame: { portrait: Margins; short: Margins; wide: Margins }): SafeArea | null {
+  const m = w < h ? frame.portrait : h <= SHORT ? frame.short : frame.wide
+  const side = 1 - (2 * m.side) / w
+  const safe = { left: -side, right: side, bottom: -1 + (2 * m.bottom) / h, top: 1 - (2 * (hint ? m.hint : m.top)) / h }
+  return safe.top - safe.bottom < 0.2 ? null : safe
+}
 
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z
 const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })

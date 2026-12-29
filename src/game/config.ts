@@ -69,10 +69,13 @@ export const DEFAULT_CONFIG = {
     height: 19,
     distance: 23,
     fov: 46,
-    /** Portrait screens: space (CSS px) kept free of pass targets for the HUD, the cards and the edges. */
-    portraitTop: 190,
-    portraitBottom: 240,
-    portraitSide: 26,
+    /** Space (CSS px) kept free of pass targets for the HUD, the cards and the edges. `hint`: top space while a tutorial message shows. */
+    frame: {
+      portrait: { top: 190, hint: 190, bottom: 240, side: 26 },
+      /** Landscape phones, matching the 520px height rules in main.css. */
+      short: { top: 58, hint: 102, bottom: 112, side: 40 },
+      wide: { top: 72, hint: 132, bottom: 176, side: 48 },
+    },
     /** Height above the grass (m) that must stay visible: a player, his number and the bonus coin over it. */
     targetHeight: 6.5,
   },

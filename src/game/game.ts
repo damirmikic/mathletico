@@ -4,7 +4,7 @@ import type { Renderer } from '../engine/renderer'
 import type { Quality } from '../engine/save'
 import { opponentKeeper } from './clubs'
 import { CONFIG } from './config'
-import { frameShot } from './framing'
+import { frameShot, safeArea } from './framing'
 import { Effects } from './fx'
 import { generateProblem, timeLimit, type Level, type Problem, type Tier } from './math'
 import { KITS, matchKits, squadNumbers, type Kit, type KitId } from './kits'
@@ -75,7 +75,7 @@ export class Game {
   private readonly ball = new Ball()
   private owner: Footballer | null = null
   private plan: AttackPlan | null = null
-  /** From planning an attack until the player's choice is played: portrait screens frame all its targets. */
+  /** From planning an attack until the player's choice is played: the camera frames all its targets. */
   private framing = false
   /** Our footballer at each plan slot (slot 0 = ball holder). */
   private slots: Footballer[] = []
@@ -799,7 +799,7 @@ export class Game {
     const d = CONFIG.camera.distance
     const wantPos = new THREE.Vector3(this.focus.x * 0.6 - d, CONFIG.camera.height, this.focus.z - d * 0.32)
     const wantLook = new THREE.Vector3(this.focus.x, 0, this.focus.z + 1)
-    this.framePortrait(wantPos, wantLook)
+    this.frameTargets(wantPos, wantLook)
     const k = live ? 1 - Math.exp(-dt * 5) : 0
     this.camPos.lerp(wantPos, k)
     this.camLook.lerp(wantLook, k)
@@ -811,15 +811,15 @@ export class Game {
     }
     cam.lookAt(this.camLook)
   }
-  /** A tall screen is too narrow for the normal shot, so step back until the holder and every receiver fit between the HUD and the cards. */
-  private framePortrait(pos: THREE.Vector3, look: THREE.Vector3): void {
+  /** Step back until the holder and every receiver fit between the HUD and the cards. */
+  private frameTargets(pos: THREE.Vector3, look: THREE.Vector3): void {
     const { clientWidth: w, clientHeight: h } = this.renderer.canvas
-    if (!this.framing || !this.plan || w >= h) return
+    // On wide screens the board covers the lower half, so while solving, follow the ball holder instead.
+    if (!this.framing || !this.plan || (w >= h && this.stage === 'problem')) return
     const c = CONFIG.camera
     const tanY = Math.tan(THREE.MathUtils.degToRad(c.fov / 2)) / this.camera.zoom
-    const side = 1 - (2 * c.portraitSide) / w
-    const safe = { left: -side, right: side, bottom: -1 + (2 * c.portraitBottom) / h, top: 1 - (2 * c.portraitTop) / h }
-    if (safe.top - safe.bottom < 0.2) return // too short to fit anything between the HUD and the cards
+    const safe = safeArea(w, h, this.tutorial, c.frame)
+    if (!safe) return
     const dir = new THREE.Vector3(c.distance, -c.height, c.distance * 0.32 + 1)
     const points = [this.plan.mates[0], ...this.plan.passes.map(p => p.target)].flatMap(p => [{ x: p.x, y: 0, z: p.z }, { x: p.x, y: c.targetHeight, z: p.z }])
     pos.copy(frameShot(points, dir, { tanX: (tanY * w) / h, tanY }, safe, dir.length()))
