@@ -279,6 +279,12 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
   .hint { top: calc(108px + var(--safe-t)); }
   .answers { gap: 6px; }
 }
+/* The smallest phones: two long club names must still fit side by side. */
+@media (max-width: 350px) {
+  .scoreboard { gap: 4px; padding-left: 6px; }
+  .scoreboard .team { letter-spacing: 0.02em; padding: 3px 5px; }
+  .scoreboard .minute { margin-left: 2px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .boot-ball svg, .timer i.is-low, .caret { animation: none; }
 }
