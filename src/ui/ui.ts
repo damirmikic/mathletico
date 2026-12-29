@@ -226,6 +226,7 @@ export class Ui {
     this.markLevel()
     this.renderInstall()
     onInstallChange(() => this.renderInstall())
+    this.input.onMethodChange(() => this.renderHints())
     onUpdateReady(() => this.renderUpdate())
   }
   private relabel(): void {
@@ -240,9 +241,7 @@ export class Ui {
     if (this.screen === 'transfers') this.renderTransfers()
     if (this.screen === 'results' && this.pendingMatch) this.renderResults(this.pendingMatch)
     if (this.choices.length) this.showChoices(this.choices)
-    this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
-    this.renderTyped()
-    this.hint(this.hintKey)
+    this.renderHints()
   }
   private q<T extends HTMLElement = HTMLElement>(sel: string): T {
     return this.root.querySelector<T>(sel)!
@@ -262,7 +261,6 @@ export class Ui {
       this.q<HTMLInputElement>('.team-name').value = this.save.data.playerName
       this.renderTeam()
     }
-    if (screen === 'hud') this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
     const first = this.navItems()[0]
     if (first && screen !== 'hud') first.focus({ preventScroll: true })
   }
@@ -570,8 +568,6 @@ export class Ui {
   }
   private renderTyped(): void {
     this.q('.typed-value').textContent = this.typed
-    // Only a keyboard has Enter; touch and gamepad confirm with the ✓ key on the keypad.
-    this.q('.typed-hint').textContent = this.t(this.input.method === 'keyboard' ? 'problem.typeHint' : 'problem.typeHintTap')
   }
   feedback(correct: boolean, problem: Problem, points: number, timeout: boolean): void {
     // Mark the chosen and correct answers on the board before it hides.
@@ -618,6 +614,13 @@ export class Ui {
     el.style.top = `${at.y}px`
     this.q('.popups').appendChild(el)
     window.setTimeout(() => el.remove(), 1100)
+  }
+  /** Every hint that names a key or a tap; redrawn when the language or the player's device changes. */
+  private renderHints(): void {
+    this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
+    // Only a keyboard has Enter; touch and gamepad confirm with the ✓ key on the keypad.
+    this.q('.typed-hint').textContent = this.t(this.input.method === 'keyboard' ? 'problem.typeHint' : 'problem.typeHintTap')
+    this.hint(this.hintKey)
   }
   hint(hint: Hint | null): void {
     this.hintKey = hint
