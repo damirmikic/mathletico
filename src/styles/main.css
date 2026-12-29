@@ -269,7 +269,7 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
 @media (max-height: 440px) {
   .board { width: min(70vw, 560px); }
   .expr { font-size: 30px; }
-  .timer { margin: 6px 4px 4px; }
+  .timer { margin: 6px 46px 4px 4px; }
   .banner { top: 22%; }
   .logo { font-size: 52px; }
   .settings-grid { gap: 6px 12px; }
