@@ -647,7 +647,7 @@ export class Ui {
       [this.t('results.time'), formatClock(m.elapsed)],
       [this.t('results.bonus'), `+${m.resultBonus}`],
     ]
-    this.q('.results-body').innerHTML = `
+    this.q('.results-body').innerHTML = `<div class="results-scroll">
       <div class="result-head ${m.outcome}"><h2>${esc(head)}</h2>
         <div class="stars">${[0, 1, 2].map(i => `<span class="${i < s ? 'on' : ''}">★</span>`).join('')}</div>
       </div>
@@ -661,6 +661,7 @@ export class Ui {
         <label class="name-row"><span>${esc(this.t('results.name'))}</span>
           <input class="name-input" maxlength="16" value="${esc(this.save.data.playerName)}" />
           <button class="btn btn-small" data-nav data-act="saveScore">${esc(this.t('results.save'))}</button></label>`}`}
+      </div>
       <div class="row">
         <button class="btn btn-small review-btn" data-nav data-act="review">${esc(this.reviewing ? this.t('results.stats') : this.t('results.review', { n: m.mistakes.length }))}</button>
         <button class="btn btn-small" data-nav data-act="shop">${esc(this.t('title.shop'))}</button>

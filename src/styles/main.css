@@ -409,6 +409,14 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
   .trophies { grid-template-columns: 1fr; }
 }
 .results .modal.wide { width: min(96vw, 920px); }
+/* Long reward lists scroll above the buttons, which always stay in view. */
+.results-body { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+.results-scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: 4px; margin: -4px; }
+.results-body > .row { flex: none; margin: 4px 0 0; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.14); }
+@media (max-width: 480px) {
+  .results-body > .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .results-body > .row .btn { min-width: 0; padding: 11px 8px; }
+}
 .results-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 28px; align-items: start; }
 .results-cols .review-title { margin-top: 0; text-align: left; }
 @media (max-height: 520px) {
