@@ -3,6 +3,7 @@ import type { Audio } from '../engine/audio'
 import type { Renderer } from '../engine/renderer'
 import type { Quality } from '../engine/save'
 import { CONFIG } from './config'
+import { frameShot } from './framing'
 import { Effects } from './fx'
 import { generateProblem, timeLimit, type Level, type Problem, type Tier } from './math'
 import { KITS, matchKits, squadNumbers, type Kit, type KitId } from './kits'
@@ -73,6 +74,8 @@ export class Game {
   private readonly ball = new Ball()
   private owner: Footballer | null = null
   private plan: AttackPlan | null = null
+  /** From planning an attack until the player's choice is played: portrait screens frame all its targets. */
+  private framing = false
   /** Our footballer at each plan slot (slot 0 = ball holder). */
   private slots: Footballer[] = []
   private rivalSlots: Footballer[] = []
@@ -278,6 +281,7 @@ export class Game {
     this.coach = coached.coach
     this.problem = null
     this.stage = 'action'
+    this.framing = false
     this.pitch.showShotTarget(false)
     this.clearOptions()
     this.hooks.feedback(correct, problem, result.points, value === null)
@@ -355,6 +359,7 @@ export class Game {
   private playOffside(option: PassOption): void {
     this.match = advance(this.match, CONFIG.match.passMinutes)
     this.stage = 'action'
+    this.framing = false
     this.clearOptions()
     this.hooks.busy()
     this.hooks.hint(null)
@@ -557,6 +562,7 @@ export class Game {
     this.owner = taker
     this.ball.pos.copy(taker.feet())
     this.stage = 'intro'
+    this.framing = false
     this.hooks.busy()
     this.queue(
       { dur: 1.3, start: () => { this.hooks.banner(team === 'us' ? 'kickoff' : 'theirKickoff'); this.audio.play('whistle') } },
@@ -569,6 +575,7 @@ export class Game {
     if (this.fullTime()) return
     const plan = planAttack({ x: at.x, z: at.z }, this.random)
     this.plan = plan
+    this.framing = true
     this.coinPass = plan.passes.length && this.random() < CONFIG.rewards.pitchCoinChance ? Math.floor(this.random() * plan.passes.length) : -1
     // The star runs onto the most forward pass, so he gets the scoring chances.
     const lead = plan.passes.length ? plan.passes.reduce((a, b) => (b.target.z > a.target.z ? b : a)).receiver : -1
@@ -609,6 +616,7 @@ export class Game {
   private counter(carrier: Footballer, tier: Tier): void {
     if (this.fullTime()) return
     this.stage = 'action'
+    this.framing = false
     this.plan = null
     this.clearOptions()
     this.hooks.busy()
@@ -790,6 +798,7 @@ export class Game {
     const d = CONFIG.camera.distance
     const wantPos = new THREE.Vector3(this.focus.x * 0.6 - d, CONFIG.camera.height, this.focus.z - d * 0.32)
     const wantLook = new THREE.Vector3(this.focus.x, 0, this.focus.z + 1)
+    this.framePortrait(wantPos, wantLook)
     const k = live ? 1 - Math.exp(-dt * 5) : 0
     this.camPos.lerp(wantPos, k)
     this.camLook.lerp(wantLook, k)
@@ -800,6 +809,20 @@ export class Game {
       cam.position.y += (Math.random() - 0.5) * this.shake * 0.8
     }
     cam.lookAt(this.camLook)
+  }
+  /** A tall screen is too narrow for the normal shot, so step back until the holder and every receiver fit between the HUD and the cards. */
+  private framePortrait(pos: THREE.Vector3, look: THREE.Vector3): void {
+    const { clientWidth: w, clientHeight: h } = this.renderer.canvas
+    if (!this.framing || !this.plan || w >= h) return
+    const c = CONFIG.camera
+    const tanY = Math.tan(THREE.MathUtils.degToRad(c.fov / 2)) / this.camera.zoom
+    const side = 1 - (2 * c.portraitSide) / w
+    const safe = { left: -side, right: side, bottom: -1 + (2 * c.portraitBottom) / h, top: 1 - (2 * c.portraitTop) / h }
+    if (safe.top - safe.bottom < 0.2) return // too short to fit anything between the HUD and the cards
+    const dir = new THREE.Vector3(c.distance, -c.height, c.distance * 0.32 + 1)
+    const points = [this.plan.mates[0], ...this.plan.passes.map(p => p.target)].flatMap(p => [{ x: p.x, y: 0, z: p.z }, { x: p.x, y: c.targetHeight, z: p.z }])
+    pos.copy(frameShot(points, dir, { tanX: (tanY * w) / h, tanY }, safe, dir.length()))
+    look.copy(pos).add(dir)
   }
   /** What the camera follows: the ball in flight (leaning toward where it lands), otherwise its carrier. */
   private cameraTarget(): THREE.Vector3 {
