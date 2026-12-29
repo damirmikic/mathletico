@@ -69,6 +69,12 @@ export const DEFAULT_CONFIG = {
     height: 19,
     distance: 23,
     fov: 46,
+    /** Portrait screens: space (CSS px) kept free of pass targets for the HUD, the cards and the edges. */
+    portraitTop: 190,
+    portraitBottom: 240,
+    portraitSide: 26,
+    /** Height above the grass (m) that must stay visible: a player, his number and the bonus coin over it. */
+    targetHeight: 6.5,
   },
 } as const
 // Gameplay always reads active values here. Source defaults remain immutable for
