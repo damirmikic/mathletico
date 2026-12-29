@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canJoin, CLUB_IDS, CLUBS, form, kitsClash, matchRating, newOffers, opponentKit, pickOpponent, pushRating, FORM_MATCHES } from '../src/game/clubs'
-import { KIT_IDS } from '../src/game/kits'
+import { KIT_IDS, KITS } from '../src/game/kits'
 import { rng } from '../src/game/math'
 import { createMatch, finish, type MatchState } from '../src/game/rules'
 import { matchNews, publish, reportKind, MAX_ARTICLES, VARIANTS, ARTICLE_KINDS } from '../src/game/news'
@@ -77,5 +77,33 @@ describe('newspaper', () => {
         }
       }
     }
+  })
+})
+
+/** Perceived colour difference (CIE76): equal RGB steps do not look equally different. */
+function perceived(a: string, b: string): number {
+  const lab = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116)
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047)
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b)
+    const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+  }
+  const [p, q] = [lab(a), lab(b)]
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+}
+describe('goalkeeper colours', () => {
+  it('look different from every shirt on the pitch in all possible matches', () => {
+    const alike = new Set<string>()
+    for (const ours of KIT_IDS) {
+      for (const club of CLUB_IDS) {
+        const theirs = opponentKit(ours, club)
+        for (const keeper of [ours, theirs]) {
+          for (const shirt of [ours, theirs]) if (perceived(KITS[keeper].keeper, KITS[shirt].shirt) < 35) alike.add(`${keeper} keeper / ${shirt} shirt`)
+        }
+      }
+    }
+    expect([...alike]).toEqual([])
   })
 })
