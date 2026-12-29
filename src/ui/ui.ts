@@ -617,7 +617,7 @@ export class Ui {
   }
   /** Every hint that names a key or a tap; redrawn when the language or the player's device changes. */
   private renderHints(): void {
-    this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
+    this.q('.controls-hint').textContent = this.t(this.input.method === 'keyboard' ? 'controls.keys' : `controls.${this.input.method}`)
     // Only a keyboard has Enter; touch and gamepad confirm with the ✓ key on the keypad.
     this.q('.typed-hint').textContent = this.t(this.input.method === 'keyboard' ? 'problem.typeHint' : 'problem.typeHintTap')
     this.hint(this.hintKey)
@@ -625,8 +625,9 @@ export class Ui {
   hint(hint: Hint | null): void {
     this.hintKey = hint
     const el = this.q('.hint')
-    const touch = this.input.method === 'touch' && (hint === 'choose' || hint === 'solve')
-    el.textContent = hint ? this.t(`hint.${hint}${touch ? '.touch' : ''}`) : ''
+    // These two say how to answer, so touch and gamepad have their own wording.
+    const device = this.input.method !== 'keyboard' && (hint === 'choose' || hint === 'solve') ? `.${this.input.method}` : ''
+    el.textContent = hint ? this.t(`hint.${hint}${device}`) : ''
     el.classList.toggle('is-on', !!hint)
   }
   // ─── results ─────────────────────────────────────────────────────────
