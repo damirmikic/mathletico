@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canJoin, CLUB_IDS, CLUBS, form, kitsClash, matchRating, newOffers, opponentKeeper, opponentKit, pickOpponent, pushRating, FORM_MATCHES } from '../src/game/clubs'
+import { canJoin, CLUB_IDS, clubKey, CLUBS, form, kitsClash, matchRating, newOffers, opponentKeeper, opponentKit, pickOpponent, pushRating, FORM_MATCHES } from '../src/game/clubs'
 import { KIT_IDS, KITS } from '../src/game/kits'
 import { rng } from '../src/game/math'
 import { createMatch, finish, type MatchState } from '../src/game/rules'
@@ -45,6 +45,31 @@ describe('clubs and transfers', () => {
         expect(kitsClash(ours, kit)).toBe(false)
       }
     }
+  })
+})
+describe('club names', () => {
+  const [srText, enText] = [sr, en] as Record<string, string>[]
+  it('exist in both languages, and every club but Mathletico has its own English name', () => {
+    for (const id of CLUB_IDS) {
+      for (const form of ['name', 'short'] as const) {
+        const key = clubKey(id, form)
+        expect(srText[key], key).toBeTruthy()
+        expect(enText[key], key).toBeTruthy()
+        if (id === 'mathletico') expect(enText[key]).toBe(srText[key])
+        else expect(enText[key].toLowerCase(), key).not.toBe(srText[key].toLowerCase())
+      }
+    }
+  })
+  it('are never shared by two clubs', () => {
+    for (const text of [srText, enText]) {
+      for (const form of ['name', 'short'] as const) expect(new Set(CLUB_IDS.map(id => text[clubKey(id, form)])).size).toBe(CLUB_IDS.length)
+    }
+  })
+  it('follow the language in stories saved before clubs were translated', () => {
+    const news = [{ kind: 'transfer', variant: 0, at: 1, vars: { player: 'Rojal Koren', from: 'Mathletico', to: 'Real Razlomak', bonus: 60 } }]
+    const saved = parseSave(JSON.stringify({ version: 1, news }))
+    expect(saved.news[0].vars).toEqual({ player: 'Rojal Koren', from: '@club.mathletico.name', to: '@club.razlomak.name', bonus: 60 })
+    expect(parseSave(JSON.stringify(saved)).news).toEqual(saved.news)
   })
 })
 describe('newspaper', () => {

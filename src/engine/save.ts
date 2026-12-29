@@ -2,7 +2,7 @@ import { clampNumber, isKit, type KitId } from '../game/kits'
 import { isTrophy, type Record3, type TrophyId } from '../game/rewards'
 import { FREE_KITS, isBall, MAX_POWER, type BallId, type PowerId } from '../game/shop'
 import { FORM_MATCHES, isClub, type ClubId } from '../game/clubs'
-import { ARTICLE_KINDS, MAX_ARTICLES, VARIANTS, type Article } from '../game/news'
+import { ARTICLE_KINDS, MAX_ARTICLES, translateClubs, VARIANTS, type Article } from '../game/news'
 /**
  * Versioned local save. Everything the player keeps between sessions lives in one JSON record so
  * it is easy to migrate. Corrupt or foreign data falls back to defaults instead of crashing.
@@ -152,7 +152,7 @@ export function parseSave(raw: string | null): SaveData {
     joinedClubs: [...new Set(['mathletico' as const, club, ...list(data.joinedClubs, isClub)])],
     offered: list(data.offered, isClub),
     ratings: (Array.isArray(data.ratings) ? data.ratings : []).filter((r): r is number => typeof r === 'number' && r >= 1 && r <= 10).slice(-FORM_MATCHES),
-    news: (Array.isArray(data.news) ? data.news : []).filter(isArticle).slice(0, MAX_ARTICLES),
+    news: (Array.isArray(data.news) ? data.news : []).filter(isArticle).slice(0, MAX_ARTICLES).map(translateClubs),
     newsRead: whole(data.newsRead, 0, Number.MAX_SAFE_INTEGER),
   }
 }

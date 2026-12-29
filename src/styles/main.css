@@ -295,8 +295,9 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
 .stepper button { width: 46px; height: 46px; border-radius: 12px; border: 0; background: var(--ink-3); font-size: 26px; font-weight: 800; }
 .stepper button:focus-visible, .kit:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
 .stepper b { min-width: 56px; text-align: center; font-size: 32px; font-variant-numeric: tabular-nums; }
+/* border-box: otherwise the gradient starts over under the see-through border and the circle looks square. */
 .kits { display: flex; flex-wrap: wrap; gap: 8px; }
-.kit { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 3px solid rgba(255,255,255,0.25); background: linear-gradient(135deg, var(--k) 0 62%, var(--t) 62% 100%); transition: transform 0.15s; }
+.kit { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 3px solid rgba(255,255,255,0.25); background: linear-gradient(135deg, var(--k) 0 62%, var(--t) 62% 100%) border-box; transition: transform 0.15s; }
 .kit.is-selected { border-color: var(--lime); transform: scale(1.18); box-shadow: 0 0 0 3px var(--ink), 0 0 16px rgba(198,255,61,0.6); }
 .vs { margin: 0; color: var(--muted); font-size: 15px; }
 .banner small { display: block; margin-top: 6px; font-size: clamp(18px, 2.6vw, 28px); font-weight: 800; color: var(--cream); text-shadow: 0 3px 0 rgba(0,0,0,0.5); }
@@ -379,7 +380,7 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
 .shop-state { display: flex; gap: 8px; align-items: center; min-height: 22px; font-size: 14px; }
 .shop-state em { font-style: normal; font-weight: 800; color: var(--lime); }
 .swatch { width: 54px; height: 54px; border-radius: 50%; box-shadow: 0 4px 0 rgba(0,0,0,0.35); }
-.kit-swatch { background: linear-gradient(135deg, var(--k) 0 62%, var(--t) 62% 100%); border: 3px solid rgba(255,255,255,0.25); }
+.kit-swatch { background: linear-gradient(135deg, var(--k) 0 62%, var(--t) 62% 100%) border-box; border: 3px solid rgba(255,255,255,0.25); }
 .ball-swatch { background: radial-gradient(circle at 50% 50%, var(--s) 0 22%, transparent 23%), radial-gradient(circle at 15% 20%, var(--s) 0 13%, transparent 14%), radial-gradient(circle at 85% 25%, var(--s) 0 13%, transparent 14%), radial-gradient(circle at 25% 88%, var(--s) 0 13%, transparent 14%), radial-gradient(circle at 80% 85%, var(--s) 0 13%, transparent 14%), var(--b); border: 2px solid rgba(0,0,0,0.4); }
 .power-swatch { display: grid; place-items: center; background: var(--gold); color: var(--ink); font-weight: 900; font-size: 16px; }
 .career-div { display: inline-flex; flex-direction: column; padding: 10px 22px; border-radius: 14px; background: var(--ink-2); box-shadow: inset 0 0 0 3px var(--dc); }
@@ -478,7 +479,7 @@ input[type='range'] { width: 200px; accent-color: var(--lime); }
 .club.is-here { background: #20407f; box-shadow: inset 0 0 0 3px var(--lime); cursor: default; }
 .club.is-offer { box-shadow: inset 0 0 0 3px var(--gold), 0 0 18px rgba(255,209,102,0.3); }
 .club.is-locked { opacity: 0.55; }
-.crest { flex: none; width: 46px; height: 52px; display: grid; place-items: center; border-radius: 10px 10px 50% 50%; background: linear-gradient(90deg, var(--k) 0 50%, var(--t) 50% 100%); border: 3px solid rgba(255,255,255,0.3); font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 2px 3px #000; }
+.crest { flex: none; width: 46px; height: 52px; display: grid; place-items: center; border-radius: 10px 10px 50% 50%; background: linear-gradient(90deg, var(--k) 0 50%, var(--t) 50% 100%) border-box; border: 3px solid rgba(255,255,255,0.3); font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 2px 3px #000; }
 .club-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .club-text b { font-size: 17px; }
 .club-text small { font-size: 13px; color: var(--muted); }
