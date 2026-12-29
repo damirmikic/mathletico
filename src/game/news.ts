@@ -1,3 +1,4 @@
+import { clubKey, type ClubId } from './clubs'
 import type { Rng } from './math'
 import type { MatchState } from './rules'
 import type { MatchSummary } from './rewards'
@@ -28,6 +29,19 @@ export function reportKind(m: MatchState): ArticleKind {
   if (margin > 0) return 'report.win'
   if (margin === 0) return 'report.draw'
   return margin <= -3 ? 'report.bigLoss' : 'report.loss'
+}
+/** Club names as stories stored them before clubs were translated. */
+const OLD_CLUB_NAMES: Record<string, ClubId> = {
+  Mathletico: 'mathletico', 'Sporting Sabirak': 'sabirak', 'Olimpik Ostatak': 'ostatak', 'Dinamo Delilac': 'delilac', 'Real Razlomak': 'razlomak',
+  'Inter Integral': 'integral', 'Atletiko Algebra': 'algebra', 'Rojal Koren': 'koren', 'Galaktik Geometrija': 'geometrija',
+}
+const CLUB_VARS = ['club', 'opp', 'from', 'to']
+/** An article variable that shows a club in the reader's language. */
+export const clubVar = (id: ClubId) => `@${clubKey(id)}`
+/** Point the club names in an old story at the dictionary, so it switches language too. */
+export function translateClubs(a: Article): Article {
+  const vars = Object.entries(a.vars).map(([k, v]) => [k, CLUB_VARS.includes(k) && Object.hasOwn(OLD_CLUB_NAMES, v) ? clubVar(OLD_CLUB_NAMES[v]) : v])
+  return { ...a, vars: Object.fromEntries(vars) }
 }
 export type MatchNews = { player: string; club: string; opponent: string; rating: number; summary: MatchSummary; offers: string[] }
 /** Articles after a match, lead story first: the report, then promotion, trophies and offers. */

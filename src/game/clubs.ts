@@ -7,24 +7,23 @@ import { accuracy, type MatchState } from './rules'
  */
 export type ClubId = 'mathletico' | 'sabirak' | 'ostatak' | 'delilac' | 'razlomak' | 'integral' | 'algebra' | 'koren' | 'geometrija'
 export type Club = {
-  /** Proper name, the same in every language. */
-  name: string
-  short: string
   kit: KitId
   /** 0 (local club) … 4 (elite club). */
   tier: number
 }
 export const CLUBS: Record<ClubId, Club> = {
-  mathletico: { name: 'Mathletico', short: 'MATHLETICO', kit: 'blue', tier: 0 },
-  sabirak: { name: 'Sporting Sabirak', short: 'SABIRAK', kit: 'green', tier: 0 },
-  ostatak: { name: 'Olimpik Ostatak', short: 'OSTATAK', kit: 'yellow', tier: 1 },
-  delilac: { name: 'Dinamo Delilac', short: 'DELILAC', kit: 'red', tier: 1 },
-  razlomak: { name: 'Real Razlomak', short: 'RAZLOMAK', kit: 'white', tier: 2 },
-  integral: { name: 'Inter Integral', short: 'INTEGRAL', kit: 'black', tier: 2 },
-  algebra: { name: 'Atletiko Algebra', short: 'ALGEBRA', kit: 'orange', tier: 3 },
-  koren: { name: 'Rojal Koren', short: 'KOREN', kit: 'purple', tier: 3 },
-  geometrija: { name: 'Galaktik Geometrija', short: 'GEOMETRIJA', kit: 'sky', tier: 4 },
+  mathletico: { kit: 'blue', tier: 0 },
+  sabirak: { kit: 'green', tier: 0 },
+  ostatak: { kit: 'yellow', tier: 1 },
+  delilac: { kit: 'red', tier: 1 },
+  razlomak: { kit: 'white', tier: 2 },
+  integral: { kit: 'black', tier: 2 },
+  algebra: { kit: 'orange', tier: 3 },
+  koren: { kit: 'purple', tier: 3 },
+  geometrija: { kit: 'sky', tier: 4 },
 }
+/** Dictionary key of a club's name; `short` is the one word shown on the scoreboard. */
+export const clubKey = (id: ClubId, form: 'name' | 'short' = 'name') => `club.${id}.${form}`
 export const CLUB_IDS = Object.keys(CLUBS) as ClubId[]
 export const isClub = (v: unknown): v is ClubId => typeof v === 'string' && v in CLUBS
 

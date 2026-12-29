@@ -10,7 +10,7 @@ import { accuracy, formatClock, formatMinute, stars, type MatchState, type Mista
 import { claimDaily, dayKey, divisionProgress, TROPHY_IDS, trophyCoins, type MatchSummary } from '../game/rewards'
 import { BALL_IDS, BALLS, KIT_PRICES, owns, POWER_IDS, price, type Item, type PowerId } from '../game/shop'
 import { CONFIG } from '../game/config'
-import { canJoin, CLUB_IDS, CLUB_NEEDS, CLUB_PAY, CLUBS, form, isClub, SIGNING_BONUS, type ClubId } from '../game/clubs'
+import { canJoin, clubKey, CLUB_IDS, CLUB_NEEDS, CLUB_PAY, CLUBS, form, isClub, SIGNING_BONUS, type ClubId } from '../game/clubs'
 import type { Article } from '../game/news'
 export type Screen = 'boot' | 'title' | 'team' | 'level' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results' | 'shop' | 'career' | 'news' | 'transfers'
 type ShopTab = 'kit' | 'ball' | 'power'
@@ -187,7 +187,7 @@ export class Ui {
           <div class="typed">
             <div class="typed-field"><span class="typed-value"></span><i class="caret"></i></div>
             <div class="keypad"></div>
-            <p class="typed-hint" data-t="problem.typeHint"></p>
+            <p class="typed-hint"></p>
           </div>
         </div>
         <div class="feedback"><b></b><span></span></div>
@@ -241,6 +241,7 @@ export class Ui {
     if (this.screen === 'results' && this.pendingMatch) this.renderResults(this.pendingMatch)
     if (this.choices.length) this.showChoices(this.choices)
     this.q('.controls-hint').textContent = this.t(this.input.method === 'touch' ? 'controls.touch' : 'controls.keys')
+    this.renderTyped()
     this.hint(this.hintKey)
   }
   private q<T extends HTMLElement = HTMLElement>(sel: string): T {
@@ -325,7 +326,7 @@ export class Ui {
       const club = el.dataset.club
       if (this.actions.transfer(club)) {
         this.audio.play('goal')
-        this.toast(this.t('transfers.done', { club: CLUBS[club].name }))
+        this.toast(this.t('transfers.done', { club: this.t(clubKey(club)) }))
       } else this.audio.play('wrong')
       this.renderTransfers()
       this.renderWallet()
@@ -458,10 +459,10 @@ export class Ui {
     return [...el.querySelectorAll<HTMLElement>('[data-nav]')].filter(b => b.offsetParent !== null && !(b as HTMLButtonElement).disabled)
   }
   private opponentName(): string {
-    return CLUBS[this.opponent].short
+    return this.t(clubKey(this.opponent, 'short'))
   }
   private clubName(): string {
-    return CLUBS[this.save.data.club].short
+    return this.t(clubKey(this.save.data.club, 'short'))
   }
   setOpponent(id: ClubId): void {
     this.opponent = id
@@ -569,6 +570,8 @@ export class Ui {
   }
   private renderTyped(): void {
     this.q('.typed-value').textContent = this.typed
+    // Only a keyboard has Enter; touch and gamepad confirm with the ✓ key on the keypad.
+    this.q('.typed-hint').textContent = this.t(this.input.method === 'keyboard' ? 'problem.typeHint' : 'problem.typeHintTap')
   }
   feedback(correct: boolean, problem: Problem, points: number, timeout: boolean): void {
     // Mark the chosen and correct answers on the board before it hides.
@@ -708,7 +711,7 @@ export class Ui {
     this.q('.vs').textContent = this.t('team.vs', { team: this.opponentName() })
     this.q('.scoreboard .team.them').textContent = this.opponentName()
     this.q('.scoreboard .team.us').textContent = this.clubName()
-    this.q('.team .sub').textContent = this.t('team.subtitle', { club: CLUBS[d.club].name })
+    this.q('.team .sub').textContent = this.t('team.subtitle', { club: this.t(clubKey(d.club)) })
   }
   private renderReview(mistakes: Mistake[]): string {
     if (mistakes.length === 0) return `<p class="note ok review-empty">${esc(this.t('results.perfect'))}</p>`
@@ -909,8 +912,8 @@ export class Ui {
       const bonus = d.joinedClubs.includes(id) ? 0 : SIGNING_BONUS[c.tier]
       const needs = [need.division > 0 ? this.t('transfers.needDivision', { div: this.t(`division.${need.division}`) }) : '', need.form > 0 ? this.t('transfers.needForm', { n: need.form }) : ''].filter(Boolean).join(' · ')
       return `<button class="club ${here ? 'is-here' : ''} ${ok ? '' : 'is-locked'} ${offer ? 'is-offer' : ''}" data-nav ${here ? 'disabled' : ''} data-club="${id}">
-        <span class="crest" style="--k:${k.shirt};--t:${k.trim}">${esc(c.short.slice(0, 1))}</span>
-        <span class="club-text"><b>${esc(c.name)}</b><small class="lv-stars">${stars(c.tier)}</small>
+        <span class="crest" style="--k:${k.shirt};--t:${k.trim}">${esc(this.t(clubKey(id, 'short')).slice(0, 1))}</span>
+        <span class="club-text"><b>${esc(this.t(clubKey(id)))}</b><small class="lv-stars">${stars(c.tier)}</small>
           <small>${esc(this.t('transfers.pay', { n: `×${CLUB_PAY[c.tier]}` }))}${bonus ? ` · ${esc(this.t('transfers.bonus'))} ${this.coinTag(bonus)}` : ''}</small>
           ${here ? `<em>${esc(this.t('transfers.current'))}</em>` : ok ? `<em>${esc(this.t(offer ? 'transfers.offer' : 'transfers.join'))}</em>` : `<small class="need">${ICON.lock} ${esc(needs)}</small>`}
         </span>
@@ -920,7 +923,7 @@ export class Ui {
       <h2>${esc(this.t('transfers.title'))}</h2>
       <p class="sub">${esc(this.t('transfers.subtitle'))}</p>
       <div class="career-stats transfer-stats">
-        <span><b>${esc(CLUBS[d.club].short)}</b><small>${esc(this.t('transfers.club'))}</small></span>
+        <span><b>${esc(this.clubName())}</b><small>${esc(this.t('transfers.club'))}</small></span>
         <span><b>${esc(this.t(`division.${div}`))}</b><small>${esc(this.t('career.division'))}</small></span>
         <span><b>${f ? f.toFixed(1) : '—'}</b><small>${esc(this.t('transfers.form', { n: d.ratings.length }))}</small></span>
       </div>

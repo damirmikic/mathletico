@@ -11,7 +11,7 @@ import { KITS } from './game/kits'
 import { CONFIG } from './game/config'
 import { division, settleMatch } from './game/rewards'
 import { canJoin, CLUB_PAY, CLUBS, matchRating, newOffers, opponentKit, pickOpponent, pushRating, SIGNING_BONUS } from './game/clubs'
-import { article, matchNews, publish } from './game/news'
+import { article, clubVar, matchNews, publish } from './game/news'
 import { buy } from './game/shop'
 import { setupPwa } from './engine/pwa'
 import { Ui } from './ui/ui'
@@ -99,7 +99,7 @@ async function boot(): Promise<void> {
         ownedKits: d.ownedKits.includes(club.kit) ? d.ownedKits : [...d.ownedKits, club.kit],
         joinedClubs: first ? [...d.joinedClubs, id] : d.joinedClubs,
         coins: d.coins + bonus,
-        news: publish(d.news, [article('transfer', { player: d.playerName, from: CLUBS[d.club].name, to: club.name, bonus }, Math.random, Date.now())]),
+        news: publish(d.news, [article('transfer', { player: d.playerName, from: clubVar(d.club), to: clubVar(id), bonus }, Math.random, Date.now())]),
       })
       if (opponent === id) opponent = pickOpponent(id, division(d.league), Math.random)
       applyTeam(save.data)
@@ -124,7 +124,7 @@ async function boot(): Promise<void> {
   })
   ui.show('boot')
   // A fresh career starts with one story, so the paper is there from the first visit.
-  if (save.data.news.length === 0) save.update({ news: [article('welcome', { player: save.data.playerName, club: CLUBS[save.data.club].name }, Math.random, Date.now())] })
+  if (save.data.news.length === 0) save.update({ news: [article('welcome', { player: save.data.playerName, club: clubVar(save.data.club) }, Math.random, Date.now())] })
   applySettings(save.data)
   applyTeam(save.data)
   // Boot: the UI above is already on screen; three.js and the game load as a separate chunk
@@ -166,7 +166,7 @@ async function boot(): Promise<void> {
         const rating = matchRating(match)
         const ratings = pushRating(d.ratings, rating)
         const offers = newOffers(d.club, d.offered, division(career.league), ratings)
-        const news = matchNews(match, { player: d.playerName, club: CLUBS[d.club].name, opponent: CLUBS[opponent].name, rating, summary, offers: offers.map(id => CLUBS[id].name) }, Math.random, Date.now())
+        const news = matchNews(match, { player: d.playerName, club: clubVar(d.club), opponent: clubVar(opponent), rating, summary, offers: offers.map(clubVar) }, Math.random, Date.now())
         save.update({ ...career, ratings, offered: [...d.offered, ...offers], news: publish(d.news, news) })
       }
       // Let the final whistle play out, but only if the player is still watching that match.
