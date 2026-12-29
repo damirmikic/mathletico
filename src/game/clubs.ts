@@ -90,6 +90,16 @@ export function kitsClash(a: KitId, b: KitId): boolean {
   const [ka, kb] = [KITS[a], KITS[b]]
   return colorDistance(ka.shirt, kb.shirt) < SHIRTS_APART || colorDistance(ka.keeper, kb.shirt) < KEEPER_APART || colorDistance(kb.keeper, ka.shirt) < KEEPER_APART
 }
+/** Two keepers closer than this look alike, so the opponent's wears the first spare shirt that fits. */
+const KEEPERS_APART = 80
+const SPARE_KEEPERS = ['#ff5fd2', '#5ff2ff']
+/** The opponent keeper's shirt colour: his kit's own, or a spare when it looks like our keeper's. */
+export function opponentKeeper(ours: KitId, theirs: KitId): string {
+  const [us, them] = [KITS[ours], KITS[theirs]]
+  if (colorDistance(us.keeper, them.keeper) >= KEEPERS_APART) return them.keeper
+  const fits = (c: string) => colorDistance(c, us.keeper) >= KEEPERS_APART && [us, them].every(k => colorDistance(c, k.shirt) >= KEEPER_APART)
+  return SPARE_KEEPERS.find(fits) ?? them.keeper
+}
 /** The opponent wears its club kit unless it clashes with ours; then our kit's tested rival. */
 export function opponentKit(ours: KitId, club: ClubId): KitId {
   const kit = CLUBS[club].kit

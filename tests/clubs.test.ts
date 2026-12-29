@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canJoin, CLUB_IDS, CLUBS, form, kitsClash, matchRating, newOffers, opponentKit, pickOpponent, pushRating, FORM_MATCHES } from '../src/game/clubs'
+import { canJoin, CLUB_IDS, CLUBS, form, kitsClash, matchRating, newOffers, opponentKeeper, opponentKit, pickOpponent, pushRating, FORM_MATCHES } from '../src/game/clubs'
 import { KIT_IDS, KITS } from '../src/game/kits'
 import { rng } from '../src/game/math'
 import { createMatch, finish, type MatchState } from '../src/game/rules'
@@ -94,16 +94,22 @@ function perceived(a: string, b: string): number {
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
 }
 describe('goalkeeper colours', () => {
-  it('look different from every shirt on the pitch in all possible matches', () => {
+  it('look different from every shirt, and from each other, in all possible matches', () => {
     const alike = new Set<string>()
     for (const ours of KIT_IDS) {
       for (const club of CLUB_IDS) {
         const theirs = opponentKit(ours, club)
-        for (const keeper of [ours, theirs]) {
-          for (const shirt of [ours, theirs]) if (perceived(KITS[keeper].keeper, KITS[shirt].shirt) < 35) alike.add(`${keeper} keeper / ${shirt} shirt`)
+        const keepers = { ours: KITS[ours].keeper, theirs: opponentKeeper(ours, theirs) }
+        if (perceived(keepers.ours, keepers.theirs) < 35) alike.add(`${ours} v ${theirs}: keepers`)
+        for (const [side, keeper] of Object.entries(keepers)) {
+          for (const shirt of [ours, theirs]) if (perceived(keeper, KITS[shirt].shirt) < 35) alike.add(`${ours} v ${theirs}: ${side} keeper / ${shirt} shirt`)
         }
       }
     }
     expect([...alike]).toEqual([])
+  })
+  it('only swap the opponent keeper to a spare shirt when both keepers look alike', () => {
+    expect(opponentKeeper('blue', 'red')).toBe(KITS.red.keeper)
+    expect(opponentKeeper('blue', 'orange')).not.toBe(KITS.orange.keeper)
   })
 })
