@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Audio } from '../engine/audio'
 import type { Renderer } from '../engine/renderer'
 import type { Quality } from '../engine/save'
+import { opponentKeeper } from './clubs'
 import { CONFIG } from './config'
 import { frameShot } from './framing'
 import { Effects } from './fx'
@@ -177,7 +178,7 @@ export class Game {
     this.us.forEach((p, i) => p.paint(us, numbers[i]))
     this.usKeeper.paint(us)
     this.them.forEach(p => p.paint(them))
-    this.themKeeper.paint(them)
+    this.themKeeper.paint({ ...them, keeper: opponentKeeper(kit, themKit) })
     this.pitch.setKits(us, them)
     this.starName = name
     this.nameTag.set(name, us, number)
