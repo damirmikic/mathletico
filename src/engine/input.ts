@@ -14,6 +14,7 @@ export class Input {
   readonly move = { x: 0, y: 0 }
   private readonly latched = new Set<Action>()
   private padPrev = new Set<number>()
+  private readonly methodListeners = new Set<() => void>()
 
   constructor(canvas: HTMLCanvasElement) {
     this.method = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard'
@@ -29,6 +30,12 @@ export class Input {
     if (this.method === method) return
     this.method = method
     document.documentElement.dataset.input = method
+    for (const fn of this.methodListeners) fn()
+  }
+
+  /** Called after the player switches device, so hints on screen can follow. */
+  onMethodChange(fn: () => void): void {
+    this.methodListeners.add(fn)
   }
 
   /** Poll gamepads once per frame. */
