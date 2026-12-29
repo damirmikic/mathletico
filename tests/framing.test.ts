@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { CONFIG } from '../src/game/config'
 import { frameShot, type Vec3 } from '../src/game/framing'
 import { rng } from '../src/game/math'
 import { planAttack } from '../src/game/tactics'
@@ -29,7 +30,7 @@ describe('portrait pass framing', () => {
     for (const aspect of [390 / 844, 360 / 640, 412 / 915]) {
       for (let i = 0; i < 1000; i += 1) {
         const plan = planAttack({ x: (r() - 0.5) * 50, z: -44 + r() * 86 }, r)
-        const points = [plan.mates[0], ...plan.passes.map(p => p.target)].flatMap(p => [{ x: p.x, y: 0, z: p.z }, { x: p.x, y: 4.5, z: p.z }])
+        const points = [plan.mates[0], ...plan.passes.map(p => p.target)].flatMap(p => [{ x: p.x, y: 0, z: p.z }, { x: p.x, y: CONFIG.camera.targetHeight, z: p.z }])
         const at = frameShot(points, DIR, lens(aspect), SAFE, 31)
         for (const v of project(points, at, aspect)) {
           expect(v.z).toBeLessThan(1)

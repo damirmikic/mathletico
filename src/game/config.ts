@@ -73,8 +73,8 @@ export const DEFAULT_CONFIG = {
     portraitTop: 190,
     portraitBottom: 240,
     portraitSide: 26,
-    /** Height above the grass (m) that must stay visible: a player and the number over his head. */
-    targetHeight: 5,
+    /** Height above the grass (m) that must stay visible: a player, his number and the bonus coin over it. */
+    targetHeight: 6.5,
   },
 } as const
 // Gameplay always reads active values here. Source defaults remain immutable for
